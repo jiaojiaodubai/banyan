@@ -1,0 +1,29 @@
+{
+  "source": "https://github.com/jiaojiaodubai/banyan-toolchain",
+  "manifest": "https://github.com/jiaojiaodubai/banyan-toolchain/releases/download/v0.1.0/toolchain.manifest.json",
+  "toolchainRevision": "af40fc27b6a955f1905cb7eedc91bea36a874f4a",
+  "contractRevision": "a2c3979f319cbd1e1f584010b33d8c18a701c82549d097fd23eebc23124e1ff8",
+  "schemaRevision": "zotero-45+csl-0ee62cac6648+cslm-e507b2fb131c",
+  "packages": {
+    "@banyan/core": "0.1.0",
+    "@banyan/style-contract": "0.1.0",
+    "eslint-plugin-banyan-style": "0.1.0"
+  },
+  "artifacts": {
+    "contractArtifact": "banyan-style-contract-0.1.0.tgz",
+    "contractArtifactSha256": "978a52ccb6fb0739e866a8d7397bff1c3ea1a693feafe155867a4d930f3fd34c",
+    "coreArtifact": "banyan-core-0.1.0.tgz",
+    "coreArtifactSha256": "3d0aef498a8fe2614628b8b0e6e2da7296b023ff1b8c7f11f33a67a257ea9d12",
+    "lintArtifact": "eslint-plugin-banyan-style-0.1.0.tgz",
+    "lintArtifactSha256": "3423f4c49b980f497305483c7644ee45efe5746bf7a838c58861fff4ad494365",
+    "lintBundle": "eslint-plugin-banyan-style.mjs",
+    "lintBundleSha256": "18991b1409d0e984ea0a7cbf1457606674ddbb1b9182e48562e7baff4eed8fe5",
+    "lintMetadata": "eslint-plugin-banyan-style.build.json",
+    "lintMetadataSha256": "a7e7536a21d09a000fc173d0703ac7f771b1f046518765e71466d6cb738de34d"
+  },
+  "addonAssets": {
+    "eslint-plugin-banyan-style.mjs": "24977fda716fa0ad4698a3010370718b2384d6a2c9c66f3b3127d602dbf61135",
+    "eslint-plugin-banyan-style.build.json": "c3c4ae4e6628e083a79387598df4c9b20270b5ea69bd5762b5776af927f4956f"
+  },
+  "note": "Pins one published toolchain revision and its hashed artifacts; do not add independent core/lint Git pins. To hack on the toolchain, link a local checkout instead of editing the lock. addonAssets are the generated, header-prefixed copies under addon/content/styleEditor. The release assets are re-issued under the same tag, so the dependency URLs carry ?rev=<toolchainRevision> to keep pnpm from serving a previously cached tarball."
+}
