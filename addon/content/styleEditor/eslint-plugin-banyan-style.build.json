@@ -1,0 +1,10 @@
+{
+  "package": "eslint-plugin-banyan-style",
+  "version": "0.1.0",
+  "schemaRevision": "zotero-45+csl-0ee62cac6648+cslm-e507b2fb131c",
+  "diagnostics": 134,
+  "format": "esm",
+  "target": "node20",
+  "generator": "Banyan scripts/genStyleLint.mjs",
+  "bundleSha256": "24977fda716fa0ad4698a3010370718b2384d6a2c9c66f3b3127d602dbf61135"
+}
