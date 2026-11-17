@@ -4,20 +4,66 @@
   gap: 0;
 }
 
+/*
+ * Framed variants: one control, like Zotero's note editor inside the item
+ * pane. The toolbar is a header band of the same frame, not a second box.
+ */
+.banyan-richtext--inline,
+.banyan-richtext--embedded {
+  border: 1px solid var(--fill-quarternary);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+/*
+ * An embedded control shares a pane with another scroller (the bibliography
+ * dialog): it takes the height the pane gives it and scrolls its own content.
+ */
+.banyan-richtext--embedded {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.banyan-richtext--embedded .banyan-richtext-editor {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  resize: none;
+}
+
+/*
+ * Flush variant: the editor fills the surface that owns it (a dialog body).
+ * The owner draws the edges and supplies the height, so nothing here adds a
+ * frame, a fixed height, or a resize grip of its own.
+ */
+.banyan-richtext--flush {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* As in Zotero's note editor, the formatting group stays centered in the
+   toolbar whatever the width; the inline field keeps it at the start. */
+.banyan-richtext--embedded .banyan-richtext-toolbar,
+.banyan-richtext--flush .banyan-richtext-toolbar {
+  justify-content: center;
+}
+
 .banyan-richtext-toolbar {
   appearance: none;
   -moz-user-select: none;
-  /* color: var(--fill-secondary); */
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 4px;
   height: 41px;
   min-height: 41px;
   margin: 0;
-  padding: 0 8px;
+  padding: 0 4px;
   background: var(--material-toolbar);
-  border: 1px solid var(--fill-quarternary);
-  border-radius: 5px 5px 0 0;
+  border: 0;
+  border-bottom: var(--material-panedivider);
+  border-radius: 0;
 }
 
 .banyan-toolbar-button {
@@ -50,18 +96,35 @@
 
 .banyan-richtext-editor {
   line-height: 1.4;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 0;
+  background: var(--material-background);
+  white-space: pre-wrap;
+  overflow: auto;
+  /* Zotero's overlay scrollbars: theme tokens, no simulated show/hide. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-scrollbar) var(--color-scrollbar-background);
+  box-sizing: border-box;
+}
+
+/* An inline control keeps a short default height and can be dragged taller. */
+.banyan-richtext--inline .banyan-richtext-editor {
   height: calc(2 * 1.4em + 16px);
   min-height: calc(2 * 1.4em + 16px);
   max-height: 50vh;
-  padding: 8px 10px;
-  border: 1px solid var(--fill-quarternary);
-  border-radius: 0 0 5px 5px;
-  border-top: none;
-  background: var(--material-background);
-  white-space: pre-wrap;
   resize: vertical;
-  overflow: auto;
-  box-sizing: border-box;
+}
+
+/* A flush editor is resized with its window, not with a corner grip. */
+.banyan-richtext--flush .banyan-richtext-editor {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  /* Align the text with the window's own 16px content inset. */
+  padding: 12px 16px;
+  resize: none;
 }
 
 .banyan-richtext-editor:focus,
