@@ -45,7 +45,6 @@ top section as needed; `pnpm release` will then cut the version.
 
 ### ✅ Tests
 
-- Publish the real-GUI acceptance suite (`test-gui/`) with fixture styles, a harness and manual checks for the item menu, presets, field checks, the citation window and the style editor
 - Add shared Git hooks that run the development gate before commits and the production gate before `v*` tags, plus a production smoke test that installs the XPI into a disposable Zotero profile
 
 ### 🤖 CI
