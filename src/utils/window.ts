@@ -110,6 +110,28 @@ export function unwrapDialogIO<T extends object>(value: unknown): T | null {
 }
 
 /**
+ * Open a dialog owned by the calling window.
+ *
+ * Secondary windows (the citation dialog, the style editor) must parent their
+ * own modals to themselves: a main-window parent would put the dialog behind
+ * the caller, and a parentless modal would block the whole application. The
+ * calling window keeps focus and is restored by the window manager afterwards.
+ */
+export function openChildDialog<T extends object>(
+  url: string,
+  features: string,
+  io: T,
+  name = "",
+): Window {
+  return window.openDialog(
+    url,
+    name,
+    `${getCommonDialogFeatures()},${features}`,
+    io,
+  ) as Window;
+}
+
+/**
  * Open a dialog owned by the main window, so a `modal` in `features` really
  * blocks it; falls back to `openDialogWindow` without one. Integration dialogs
  * use `openDialogWindow` instead: Zotero opens those parentless and

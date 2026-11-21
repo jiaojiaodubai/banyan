@@ -53,6 +53,10 @@ export default defineConfig({
             out: "bibliographyDialog",
           },
           {
+            in: "src/dialogs/richTextDialog.ts",
+            out: "richTextDialog",
+          },
+          {
             in: "src/dialogs/createOutputDialog.ts",
             out: "createOutputDialog",
           },

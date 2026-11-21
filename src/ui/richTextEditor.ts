@@ -10,6 +10,20 @@ import { useL10n } from "../utils/locale";
 type UnitStyle = Omit<RichTextRun, "value">;
 type RenderRichTextOptions = RenderRichTextFragmentOptions;
 
+/**
+ * Where the editor is placed decides how much chrome it draws.
+ *
+ * - `inline`: a framed control that sits among form fields and keeps its own
+ *   editing height, like Zotero's note editor inside a section.
+ * - `flush`: the editor is the surface itself, so the owning dialog or window
+ *   provides the edges; the toolbar and the text area span its full width.
+ */
+export type RichTextEditorVariant = "inline" | "flush";
+
+export type RichTextEditorOptions = {
+  variant?: RichTextEditorVariant;
+};
+
 const NAV_KEYS = new Set([
   "ArrowLeft",
   "ArrowRight",
@@ -25,15 +39,24 @@ type ToolbarCommand =
   "bold" | "italic" | "superscript" | "subscript" | "removeFormat";
 
 export class RichTextEditor {
+  private readonly rootEl: HTMLDivElement;
   private readonly editorEl: HTMLDivElement;
   private readonly toolbarEl: HTMLDivElement;
   private readonly buttons: Map<ToolbarCommand, HTMLButtonElement> = new Map();
-  constructor(el: HTMLDivElement) {
-    el.classList.add("banyan-richtext");
+  constructor(
+    host: HTMLElement,
+    { variant = "inline" }: RichTextEditorOptions = {},
+  ) {
+    // The component owns its own root instead of styling the caller's element:
+    // the hosting container may be a layout box (a dialog body, a scroll area)
+    // whose own classes must not leak into the editor frame.
+    this.rootEl = document.createElement("div");
+    this.rootEl.classList.add("banyan-richtext", `banyan-richtext--${variant}`);
 
     this.toolbarEl = this.createToolbar();
     this.editorEl = this.createEditor();
-    el.append(this.toolbarEl, this.editorEl);
+    this.rootEl.append(this.toolbarEl, this.editorEl);
+    host.appendChild(this.rootEl);
     this.initToolbar();
     this.patchNavKey();
     this.bindEvent();
@@ -115,6 +138,22 @@ export class RichTextEditor {
 
   getRichText(): RichText {
     return richTextFromEditor(this.editorEl);
+  }
+
+  /**
+   * Focus the text area and put the caret after the current value, so the
+   * caller can keep typing where the edited value ends. A programmatic
+   * `focus()` alone would otherwise land before the first character.
+   */
+  focusAtEnd(): void {
+    this.editorEl.focus();
+    const selection = window.getSelection();
+    if (!selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(this.editorEl);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
   }
 
   private patchNavKey(): void {

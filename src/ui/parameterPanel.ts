@@ -314,14 +314,14 @@ export function createParameterField(
 
     const openEditor = () => {
       if (state.mode !== "free") return;
-      openRichTextDialog({
+      void openRichTextDialog({
         value: String(value),
         title: control.label,
-        onCommit: (markup) => {
-          value = markup;
-          renderPreview(markup);
-          onChange(value);
-        },
+      }).then((markup) => {
+        if (markup === null) return;
+        value = markup;
+        renderPreview(markup);
+        onChange(value);
       });
     };
     preview.addEventListener("click", openEditor);

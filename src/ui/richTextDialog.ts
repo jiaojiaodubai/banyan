@@ -1,97 +1,68 @@
-import { RichTextEditor } from "./richTextEditor";
-import { markupFromRichText, richTextFromMarkup } from "./richTextMarkup";
-import { useL10n } from "../utils/locale";
+import { openChildDialog } from "../utils/window";
+import { createLogger } from "../utils/logger";
 
-const t = useL10n(["richTextEditor.ftl"]);
+const log = createLogger("rich-text-dialog");
 
 export type RichTextDialogOptions = {
+  /** Stored markup to edit. */
   value: string;
-  title?: string;
-  onCommit: (markup: string) => void;
+  /** Parameter label, shown as the native window title. */
+  title: string;
+};
+
+/** What the dialog window reads from `window.arguments[0]`. */
+type RichTextDialogIO = {
+  value: string;
+  title: string;
+  result: string | null;
+  deferred: {
+    promise: Promise<void>;
+    resolve: () => void;
+  };
 };
 
 /**
- * Minimal modal editor for one rich-text value.
+ * Edit one rich-text value in its own dialog window.
  *
- * It reuses the same `RichTextEditor` as the bibliography line editor and keeps
- * the value in memory until the user confirms; cancel and Escape discard it.
+ * The window owns the toolbar, the editing surface, and the shared footer, so
+ * the value can use the full width the way Zotero's note editor does. It keeps
+ * the edited markup in memory until the user confirms; Escape, the close
+ * button, and Cancel all discard it. Resolves to `null` when discarded.
  */
 export function openRichTextDialog({
   value,
   title,
-  onCommit,
-}: RichTextDialogOptions): void {
-  const overlay = document.createElement("div");
-  overlay.className = "banyan-richtext-dialog-overlay";
-  overlay.setAttribute("role", "dialog");
-  overlay.setAttribute("aria-modal", "true");
-
-  const dialog = document.createElement("div");
-  dialog.className = "banyan-richtext-dialog";
-
-  const heading = document.createElement("div");
-  heading.className = "banyan-richtext-dialog-title";
-  heading.textContent = title ?? t("richtext-dialog-title");
-
-  const editorHost = document.createElement("div");
-  editorHost.className = "banyan-richtext-dialog-editor";
-  const editor = new RichTextEditor(editorHost);
-  editor.setRichText(richTextFromMarkup(value));
-
-  const actions = document.createElement("div");
-  actions.className = "dialog-footer banyan-richtext-dialog-actions";
-
-  const cancel = document.createElement("button");
-  cancel.type = "button";
-  cancel.textContent = t("richtext-dialog-cancel");
-
-  const confirm = document.createElement("button");
-  confirm.type = "button";
-  confirm.setAttribute("default", "true");
-  confirm.textContent = t("richtext-dialog-confirm");
-
-  const close = () => {
-    document.removeEventListener("keydown", onKeydown, true);
-    overlay.remove();
-    if (previousFocus && typeof previousFocus.focus === "function") {
-      previousFocus.focus();
-    }
-  };
-  const commit = () => {
-    const markup = markupFromRichText(editor.getRichText());
-    close();
-    onCommit(markup);
-  };
-
-  const onKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      commit();
-    }
-  };
-
-  cancel.addEventListener("click", close);
-  confirm.addEventListener("click", commit);
-  // Keep clicks inside from reaching the overlay's backdrop handler.
-  dialog.addEventListener("click", (event) => event.stopPropagation());
-  overlay.addEventListener("click", close);
-
-  actions.append(cancel, confirm);
-  dialog.append(heading, editorHost, actions);
-  overlay.appendChild(dialog);
-
+}: RichTextDialogOptions): Promise<string | null> {
   const previousFocus = document.activeElement as HTMLElement | null;
-  document.addEventListener("keydown", onKeydown, true);
-  if (!document.body) {
-    document.removeEventListener("keydown", onKeydown, true);
-    return;
-  }
-  document.body.appendChild(overlay);
-  editorHost.querySelector<HTMLElement>(".banyan-richtext-editor")?.focus();
+  return new Promise<string | null>((resolve) => {
+    const io: RichTextDialogIO = {
+      value,
+      title,
+      result: null,
+      deferred: {
+        promise: Promise.resolve(),
+        resolve: () => {
+          resolve(io.result);
+        },
+      },
+    };
+
+    try {
+      const win = openChildDialog(
+        `chrome://${addon.data.config.addonRef}/content/richTextDialog.xhtml`,
+        "modal,resizable=yes,width=560,height=360",
+        io,
+      );
+      // Restore the trigger after the modal loop returns. The dialog resolves
+      // `io.deferred` before it closes, so this also runs for any exit path.
+      win.addEventListener("unload", () => {
+        if (previousFocus && typeof previousFocus.focus === "function") {
+          previousFocus.focus();
+        }
+      });
+    } catch (error) {
+      log.error("could not open the rich text dialog", error);
+      resolve(null);
+    }
+  });
 }

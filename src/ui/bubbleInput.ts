@@ -1555,14 +1555,14 @@ export class BubbleInput {
             };
             const openEditor = () => {
               if (state.mode !== "free") return;
-              openRichTextDialog({
+              void openRichTextDialog({
                 value: String(row[field.id] ?? field.defaultValue ?? ""),
                 title: field.label,
-                onCommit: (markup) => {
-                  row[field.id] = markup;
-                  renderPreview();
-                  commit();
-                },
+              }).then((markup) => {
+                if (markup === null) return;
+                row[field.id] = markup;
+                renderPreview();
+                commit();
               });
             };
             preview.addEventListener("click", openEditor);
