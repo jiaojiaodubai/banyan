@@ -23,6 +23,7 @@ top section as needed; `pnpm release` will then cut the version.
 - **rich-text dialog:** Open the editor in its own window with the native title bar, a full-bleed formatting toolbar over the editing surface, and the shared dialog footer; drop the nested card and the corner resize grip so the window is the only frame
 - **style editor:** Wrap long lint/error lines and keep their containers within the output pane; wrap the copied runtime-error text instead of scrolling horizontally
 - **bibliography:** Match the uncited-items tree's icon/title spacing to Zotero's item tree
+- **bibliography:** Let the line editor and the uncited-items list share the window's remaining height and scroll independently, like Zotero's own dialogs, instead of a fixed two-line editor with a corner resize grip
 - **debug:** Open the citation and bibliography dialogs with the last used style instead of the alphabetically first style, so a style without cite parameters does not produce an empty cite popup during manual checks
 
 ### 💅 Styles

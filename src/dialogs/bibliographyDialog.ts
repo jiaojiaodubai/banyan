@@ -58,7 +58,7 @@ async function initBibliographyDialog(): Promise<void> {
   workingLine = io.data.line;
   extraCitation = io.data.extraSource;
   editorEl = document.getElementById("line-editor") as HTMLDivElement | null;
-  if (editorEl) editor = new RichTextEditor(editorEl);
+  if (editorEl) editor = new RichTextEditor(editorEl, { variant: "embedded" });
 
   renderLineEditor();
   refreshUncitedItems();

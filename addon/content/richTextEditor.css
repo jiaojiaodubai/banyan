@@ -5,13 +5,31 @@
 }
 
 /*
- * Inline variant: one framed control, like Zotero's note editor inside the
- * item pane. The toolbar is a header band of the same frame, not a second box.
+ * Framed variants: one control, like Zotero's note editor inside the item
+ * pane. The toolbar is a header band of the same frame, not a second box.
  */
-.banyan-richtext--inline {
+.banyan-richtext--inline,
+.banyan-richtext--embedded {
   border: 1px solid var(--fill-quarternary);
   border-radius: 5px;
   overflow: hidden;
+}
+
+/*
+ * An embedded control shares a pane with another scroller (the bibliography
+ * dialog): it takes the height the pane gives it and scrolls its own content.
+ */
+.banyan-richtext--embedded {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.banyan-richtext--embedded .banyan-richtext-editor {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  resize: none;
 }
 
 /*
@@ -25,7 +43,8 @@
 }
 
 /* As in Zotero's note editor, the formatting group stays centered in the
-   toolbar whatever the window width; the inline control keeps it at the start. */
+   toolbar whatever the width; the inline field keeps it at the start. */
+.banyan-richtext--embedded .banyan-richtext-toolbar,
 .banyan-richtext--flush .banyan-richtext-toolbar {
   justify-content: center;
 }
@@ -83,6 +102,9 @@
   background: var(--material-background);
   white-space: pre-wrap;
   overflow: auto;
+  /* Zotero's overlay scrollbars: theme tokens, no simulated show/hide. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-scrollbar) var(--color-scrollbar-background);
   box-sizing: border-box;
 }
 

@@ -11,14 +11,17 @@ type UnitStyle = Omit<RichTextRun, "value">;
 type RenderRichTextOptions = RenderRichTextFragmentOptions;
 
 /**
- * Where the editor is placed decides how much chrome it draws.
+ * Where the editor is placed decides how much chrome it draws and how it is
+ * sized.
  *
  * - `inline`: a framed control that sits among form fields and keeps its own
  *   editing height, like Zotero's note editor inside a section.
+ * - `embedded`: a framed control that fills the remaining height of a pane it
+ *   shares with another scroller, and scrolls its own content.
  * - `flush`: the editor is the surface itself, so the owning dialog or window
  *   provides the edges; the toolbar and the text area span its full width.
  */
-export type RichTextEditorVariant = "inline" | "flush";
+export type RichTextEditorVariant = "inline" | "embedded" | "flush";
 
 export type RichTextEditorOptions = {
   variant?: RichTextEditorVariant;
