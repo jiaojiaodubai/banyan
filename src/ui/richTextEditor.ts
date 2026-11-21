@@ -10,23 +10,6 @@ import { useL10n } from "../utils/locale";
 type UnitStyle = Omit<RichTextRun, "value">;
 type RenderRichTextOptions = RenderRichTextFragmentOptions;
 
-/**
- * Where the editor is placed decides how much chrome it draws and how it is
- * sized.
- *
- * - `inline`: a framed control that sits among form fields and keeps its own
- *   editing height, like Zotero's note editor inside a section.
- * - `embedded`: a framed control that fills the remaining height of a pane it
- *   shares with another scroller, and scrolls its own content.
- * - `flush`: the editor is the surface itself, so the owning dialog or window
- *   provides the edges; the toolbar and the text area span its full width.
- */
-export type RichTextEditorVariant = "inline" | "embedded" | "flush";
-
-export type RichTextEditorOptions = {
-  variant?: RichTextEditorVariant;
-};
-
 const NAV_KEYS = new Set([
   "ArrowLeft",
   "ArrowRight",
@@ -46,15 +29,12 @@ export class RichTextEditor {
   private readonly editorEl: HTMLDivElement;
   private readonly toolbarEl: HTMLDivElement;
   private readonly buttons: Map<ToolbarCommand, HTMLButtonElement> = new Map();
-  constructor(
-    host: HTMLElement,
-    { variant = "inline" }: RichTextEditorOptions = {},
-  ) {
+  constructor(host: HTMLElement) {
     // The component owns its own root instead of styling the caller's element:
     // the hosting container may be a layout box (a dialog body, a scroll area)
     // whose own classes must not leak into the editor frame.
     this.rootEl = document.createElement("div");
-    this.rootEl.classList.add("banyan-richtext", `banyan-richtext--${variant}`);
+    this.rootEl.classList.add("banyan-richtext");
 
     this.toolbarEl = this.createToolbar();
     this.editorEl = this.createEditor();

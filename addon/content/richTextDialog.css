@@ -27,3 +27,14 @@ body {
   flex-direction: column;
   min-height: 0;
 }
+
+/* The window edge is the frame, so the editor surface draws no frame inside
+   it and uses the window's own content inset for the text. */
+#rich-text-editor .banyan-richtext {
+  border: 0;
+  border-radius: 0;
+}
+
+#rich-text-editor .banyan-richtext-editor {
+  padding: 12px 16px;
+}

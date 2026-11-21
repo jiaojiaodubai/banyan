@@ -50,7 +50,7 @@ function initRichTextDialog(): void {
     log.error("editor host is missing");
     return;
   }
-  editor = new RichTextEditor(host, { variant: "flush" });
+  editor = new RichTextEditor(host);
   editor.setRichText(richTextFromMarkup(io.value));
   bindEvents();
   editor.focusAtEnd();
