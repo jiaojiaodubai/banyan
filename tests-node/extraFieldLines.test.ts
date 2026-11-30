@@ -1,5 +1,6 @@
 import { assert } from "chai";
 import {
+  collectExtraKeys,
   isEditableExtraPair,
   parseExtraPairs,
   replaceExtraPairValue,
@@ -55,5 +56,41 @@ describe("extra field line model", function () {
       'creators-ext: {"creatorType":"author","lastName":"Ada"}',
     )[0];
     assert.isFalse(isEditableExtraPair(pair));
+  });
+
+  describe("column settings suggestions", function () {
+    it("collects keys from every item's extra field", function () {
+      assert.deepEqual(
+        collectExtraKeys([
+          "Status: published\nGenre: article",
+          "",
+          "Type: thesis",
+        ]),
+        ["Genre", "Status", "Type"],
+      );
+    });
+
+    it("deduplicates keys by normalized form but keeps the first spelling", function () {
+      assert.deepEqual(
+        collectExtraKeys([
+          "Citation Key: smith2024",
+          "citation key: doe2025",
+          "CITATION KEY: roe2026",
+        ]),
+        ["Citation Key"],
+      );
+    });
+
+    it("hides plugin-owned keys and prose", function () {
+      assert.deepEqual(
+        collectExtraKeys([
+          'creators-ext: {"creatorType":"author"}',
+          "prose without a key",
+          "{:author: Smith}",
+          "Status: published",
+        ]),
+        ["Status"],
+      );
+    });
   });
 });

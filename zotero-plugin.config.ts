@@ -65,6 +65,10 @@ export default defineConfig({
             out: "presetValueDialog",
           },
           {
+            in: "src/dialogs/extraValueColumnDialog.ts",
+            out: "extraValueColumnDialog",
+          },
+          {
             in: "src/dialogs/multilingualItemDialog.ts",
             out: "multilingualItemDialog",
           },

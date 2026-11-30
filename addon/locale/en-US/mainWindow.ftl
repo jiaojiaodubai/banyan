@@ -29,6 +29,7 @@ menuitem-check-item-fields =
     .label = Check Fields
 item-tree-citation-column = Citation
 item-tree-extra-value-column = Extra value
+item-tree-extra-value-column-settings = Column Settings
 
 item-section-multilingual-head-text =
     .label = Banyan: Multilingual Relations

@@ -20,7 +20,11 @@ import {
   unpatchCollectionsView,
 } from "./modules/citedItemsSearch";
 import { registerToolsMenu, registerContextMenu } from "./modules/menu";
-import { registerExtraValueColumn } from "./modules/extraValueColumn";
+import {
+  registerExtraValueColumn,
+  registerExtraValueColumnMenu,
+  unregisterExtraValueColumnMenu,
+} from "./modules/extraValueColumn";
 import {
   registerRetypeObserver,
   unregisterRetypeObserver,
@@ -134,6 +138,7 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
 
   registerStyleSheet(win);
   registerItemPaneSection();
+  registerExtraValueColumnMenu(win);
 
   void registerCitationColumn().catch((e: unknown) => {
     log.error("Failed to register citation column", e);
@@ -155,6 +160,7 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
+  unregisterExtraValueColumnMenu(win);
   unpatchCollectionsView(win);
   ztoolkit.unregisterAll();
   addon.data.dialog?.window?.close();

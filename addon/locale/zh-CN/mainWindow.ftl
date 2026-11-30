@@ -28,7 +28,8 @@ item-editor-already-open = 已有一个条目编辑器窗口打开，已切换�
 menuitem-check-item-fields =
     .label = 检查字段
 item-tree-citation-column = 引注
-item-tree-extra-value-column = 额外字段
+item-tree-extra-value-column = 其他字段
+item-tree-extra-value-column-settings = 列设置
 
 item-section-multilingual-head-text =
     .label = 榕树：多语关联

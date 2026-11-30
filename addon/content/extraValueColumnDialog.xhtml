@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<html
+  id="banyan-extra-value-column-dialog"
+  persist="screenX screenY"
+  xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:xul="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  resizable="false"
+  width="360"
+  height="150"
+>
+  <head>
+    <title data-l10n-id="extra-value-column-dialog-title"></title>
+    <link rel="localization" href="zotero.ftl" />
+    <link rel="localization" href="__addonRef__-extraValueColumnDialog.ftl" />
+
+    <link rel="stylesheet" href="chrome://global/skin/global.css" />
+    <link rel="stylesheet" href="chrome://zotero/skin/zotero.css" />
+    <link rel="stylesheet" href="chrome://zotero/skin/overlay.css" />
+    <link rel="stylesheet" href="chrome://zotero-platform/content/zotero.css" />
+    <link
+      rel="stylesheet"
+      href="chrome://__addonRef__/content/dialogFooter.css"
+    />
+    <link
+      rel="stylesheet"
+      href="chrome://__addonRef__/content/extraValueColumnDialog.css"
+    />
+
+    <script src="chrome://zotero/content/include.js"></script>
+    <script src="chrome://zotero/content/customElements.js"></script>
+    <script>
+      const addon = Zotero.__addonInstance__;
+      const ztoolkit = addon.data.ztoolkit;
+    </script>
+    <script src="chrome://__addonRef__/content/scripts/extraValueColumnDialog.js"></script>
+  </head>
+  <body>
+    <div class="dialog-container">
+      <div class="form-row form-row-stack">
+        <label
+          for="key-input"
+          data-l10n-id="extra-value-column-dialog-key-label"
+        ></label>
+        <input
+          id="key-input"
+          type="text"
+          autocomplete="off"
+          list="key-suggestions"
+          data-l10n-id="extra-value-column-dialog-placeholder"
+          data-l10n-attrs="placeholder"
+        />
+        <datalist id="key-suggestions"></datalist>
+        <div id="error-info" class="error-row" hidden="true"></div>
+      </div>
+    </div>
+    <footer class="dialog-footer">
+      <button
+        id="cancel-button"
+        type="button"
+        data-l10n-id="extra-value-column-dialog-cancel"
+      ></button>
+      <button
+        id="accept-button"
+        type="button"
+        data-l10n-id="extra-value-column-dialog-accept"
+        default="true"
+      ></button>
+    </footer>
+  </body>
+</html>
