@@ -150,6 +150,35 @@ export function isEditableExtraPair(pair: ExtraPair): boolean {
   return isMarkableExtraKey(pair.keyRaw);
 }
 
+/**
+ * Keys present in the given `extra` texts, for the item-list column settings
+ * picker: the current item list supplies the texts, so suggestions describe
+ * keys users already use in this view. Keys are deduplicated by their
+ * normalized form (the first spelling wins), plugin-owned keys are hidden, and
+ * the result is sorted case-insensitively for a stable suggestion order.
+ */
+export function collectExtraKeys(extraTexts: Iterable<string>): string[] {
+  const byNormalizedKey = new Map<string, string>();
+  for (const extraText of extraTexts) {
+    if (!extraText) continue;
+    for (const pair of parseExtraPairs(extraText)) {
+      const key = pair.keyRaw.trim();
+      if (
+        !key ||
+        !isValidExtraKey(key) ||
+        isManagedExtraKey(key) ||
+        byNormalizedKey.has(pair.normalizedKey)
+      ) {
+        continue;
+      }
+      byNormalizedKey.set(pair.normalizedKey, key);
+    }
+  }
+  return [...byNormalizedKey.values()].sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: "base" }),
+  );
+}
+
 /** Whether a key's value may carry field-local rich-text markup. */
 export function isMarkableExtraKey(keyRaw: string): boolean {
   const normalizedKey = normalizeExtraKey(keyRaw);

@@ -54,22 +54,38 @@ describe("extra value column registration", function () {
     globals.addon = previousAddon;
   });
 
-  it("registers, re-registers and drops the column with the configured key", function () {
+  it("registers the column without a key and relabels it when a key is set", function () {
+    const item = {
+      getField: (field: string) =>
+        field === "extra" ? "Type: Thesis\nStatus: Published" : "",
+    } as unknown as Zotero.Item;
+
     setPref("extraValueColumnKey", "");
     refreshExtraValueColumn();
-    assert.isEmpty(registrations, "no key must mean no column");
+    assert.lengthOf(registrations, 1, "the column must exist without a key");
+    assert.equal(registrations[0].dataKey, "extraValue");
+    assert.notInclude(
+      String(registrations[0].label),
+      ":",
+      "the label must not name a key that is not configured",
+    );
+    assert.equal(
+      registrations[0].dataProvider?.(item, "extraValue"),
+      "",
+      "cells must be blank while no key is configured",
+    );
 
     setPref("extraValueColumnKey", "Type");
     refreshExtraValueColumn();
-    assert.lengthOf(registrations, 1);
-    assert.equal(registrations[0].dataKey, "extraValue");
-    assert.include(String(registrations[0].label), "Type");
+    assert.lengthOf(registrations, 2);
+    assert.include(String(registrations[1].label), "Type");
+    assert.equal(registrations[1].dataProvider?.(item, "extraValue"), "Thesis");
 
     // Rebuilding must not be rejected as a duplicate registration.
     setPref("extraValueColumnKey", "Citation Key");
     refreshExtraValueColumn();
-    assert.lengthOf(registrations, 2);
-    assert.include(String(registrations[1].label), "Citation Key");
+    assert.lengthOf(registrations, 3);
+    assert.include(String(registrations[2].label), "Citation Key");
     assert.isTrue(
       unregisterResults.every((removed) => removed),
       "each rebuild must unregister the previous column",
@@ -77,7 +93,7 @@ describe("extra value column registration", function () {
 
     setPref("extraValueColumnKey", "");
     refreshExtraValueColumn();
-    assert.lengthOf(registrations, 2, "clearing the key must not add a column");
-    assert.isNull(registeredKey, "clearing the key must drop the column");
+    assert.lengthOf(registrations, 4, "clearing the key keeps the column");
+    assert.notInclude(String(registrations[3].label), ":");
   });
 });
