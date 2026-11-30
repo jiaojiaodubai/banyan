@@ -23,17 +23,17 @@ task. Detailed rules live in those documents so this file stays small and high-s
 
 ## Task routing
 
-| If the task involves...                               | Read                                                                                                              |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Editing code (style, logging, types, lint)            | [CODING_CONVENTIONS.md](docs/CODING_CONVENTIONS.md)                                                               |
-| Workflow, fix placement, commits, history, validation | [DEVELOPMENT_PRINCIPLES.md](docs/DEVELOPMENT_PRINCIPLES.md)                                                       |
-| Zotero host/realm/window contracts                    | [HOST_OBLIGATIONS.md](docs/HOST_OBLIGATIONS.md); local case study: `dev/issues/STYLE-LIFECYCLE-LESSONS.md`        |
-| Test strategy and real-GUI validation                 | [CONTRIBUTING.md §测试](docs/CONTRIBUTING.md#测试); local manual UI checks live in the untracked `dev/` workspace |
-| Release, tags, submodules                             | [Release Workflow](docs/Release%20Workflow.MD)                                                                    |
-| Persistent incident or architecture decision          | [INCIDENT-REVIEW.md](docs/templates/INCIDENT-REVIEW.md)                                                           |
-| Maintaining AGENTS.md or adding agent rules           | [AGENTS_MAINTENANCE.md](docs/AGENTS_MAINTENANCE.md)                                                               |
-| Style author contract, core, toolchain                | [Style Develop Tutorial](docs/Style%20Develop%20Tutorial.MD); `typings/`; `toolchain.lock.json`                   |
-| Repository layout                                     | [CONTRIBUTING.md §代码归属](docs/CONTRIBUTING.md#代码归属)                                                        |
+| If the task involves...                               | Read                                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Editing code (style, logging, types, lint, UI copy)   | [CODING_CONVENTIONS.md](docs/CODING_CONVENTIONS.md)                                             |
+| Workflow, fix placement, commits, history, validation | [DEVELOPMENT_PRINCIPLES.md](docs/DEVELOPMENT_PRINCIPLES.md)                                     |
+| Zotero host/realm/window contracts                    | [HOST_OBLIGATIONS.md](docs/HOST_OBLIGATIONS.md)                                                 |
+| Test strategy and real-GUI validation                 | [CONTRIBUTING.md §测试](docs/CONTRIBUTING.md#测试)                                              |
+| Release, tags, submodules                             | [Release Workflow](docs/Release%20Workflow.MD)                                                  |
+| Persistent incident or architecture decision          | [INCIDENT-REVIEW.md](docs/templates/INCIDENT-REVIEW.md)                                         |
+| Maintaining AGENTS.md or adding agent rules           | [AGENTS_MAINTENANCE.md](docs/AGENTS_MAINTENANCE.md)                                             |
+| Style author contract, core, toolchain                | [Style Develop Tutorial](docs/Style%20Develop%20Tutorial.MD); `typings/`; `toolchain.lock.json` |
+| Repository layout                                     | [CONTRIBUTING.md §代码归属](docs/CONTRIBUTING.md#代码归属)                                      |
 
 Read a routed document fully only when its task applies. Do not preload the whole repository
 documentation before starting a task.

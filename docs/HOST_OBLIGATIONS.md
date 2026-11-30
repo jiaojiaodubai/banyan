@@ -3,7 +3,7 @@
 核心定义跨宿主的样式运行时契约；Banyan 插件负责在 Zotero/Gecko 中实现该契约。本文件
 记录两者的职责边界、插件实现位置和验证入口。核心契约以工具链中 `@banyan/core` 的
 [宿主集成契约](https://github.com/jiaojiaodubai/banyan-toolchain/blob/main/packages/core/dev/hostIntegration.md)
-为准；真实 GUI 验收步骤保存在本地 `dev/` 工作区，不随公共仓库发布。
+为准；真实 GUI 验收步骤保存在本地工作区，不随公共仓库发布。
 
 ## 职责边界
 
@@ -100,8 +100,8 @@ Zotero beta 上完成以下检查，并在 PR、issue 或验收记录中记录�
 | 多语言刷新   | 执行 MT-08/MT-09 的合并及过期 URI 场景                                                      | 返回存活关联条目；重复条目合并；不可解析关系有提示                    |
 | 样式委派     | 安装两个 `INFO.citationType` 相同的样式，其中一个声明 `STYLE_DEPENDENCIES` 并 `callStyle()` | 返回被调样式的输出；未安装时走回退并产生 `delegation.unresolved` 警告 |
 
-HOST-01/01M、HOST-02 以及其他 GUI 用例的完整夹具和步骤保存在本地
-`dev/` 工作区（不随公共仓库发布）。
+HOST-01/01M、HOST-02 以及其他 GUI 用例的完整夹具和步骤保存在本地工作区（不随公共
+仓库发布）。
 
 ## 跨 realm 对象生命周期
 

@@ -1,8 +1,9 @@
 # 编码约定
 
-> 本文件是代码修改的单一来源：文件与日志、类型与宿主 API、lint/typecheck、生成文件。
-> 环境配置、仓库结构与代码归属见 [CONTRIBUTING.md](CONTRIBUTING.md)；工作流与提交
-> 规则见 [DEVELOPMENT_PRINCIPLES.md](DEVELOPMENT_PRINCIPLES.md)。
+> 本文件是代码修改的单一来源：文件与日志、类型与宿主 API、界面文案与本地化、
+> lint/typecheck、生成文件。环境配置、仓库结构与代码归属见
+> [CONTRIBUTING.md](CONTRIBUTING.md)；工作流与提交规则见
+> [DEVELOPMENT_PRINCIPLES.md](DEVELOPMENT_PRINCIPLES.md)。
 
 ## 文件与日志
 
@@ -15,14 +16,28 @@
 ## 类型与宿主 API
 
 - 使用 Zotero/Gecko API 前，先查 `zotero-types`；类型或行为不完整时，核对
-  `dev/Zotero-Source`，并在 `typings/` 中补声明，不用局部 `as` 断言掩盖类型缺口。
-- 比较 Zotero API 时，用 Git 对象检查稳定版 tag 与 `origin/main`；忽略
-  `dev/Zotero-Source` 工作树中的改动。
+  [Zotero 源码](https://github.com/zotero/zotero)（可在本地检出），并在 `typings/` 中补
+  声明，不用局部 `as` 断言掩盖类型缺口。
+- 比较 Zotero API 时，用 Git 对象检查稳定版 tag 与 `origin/main`；本地检出的 Zotero
+  源码只作参考，忽略其中的工作树改动。
 - 跨模块共享类型放在 `typings/`；模块私有类型留在所属模块，放在 import 之后、文件级
   常量之前。
 - 样式作者契约由 `@banyan/core` 维护：`typings/{item,style,styleUtils,unit}.d.ts` 只
   re-export 核心类型；编辑器与 AI 工作区副本由 `pnpm gen:style-editor-dts` 生成。
   插件自有的样式索引形状放 `typings/styleIndex.d.ts`。
+
+## 界面文案与本地化
+
+- 界面文案写在各语言的 `addon/locale/<locale>/*.ftl`；文案 id 增删后运行
+  `pnpm gen:i10n` 重新生成 `typings/i10n.d.ts`。中英文文案同步维护，不单改一侧。
+- **编写本地化译名时，优先参考 Zotero 中的标准译法**：字段名、菜单项、按钮等沿用
+  [Zotero 官方简体中文语言文件](https://github.com/zotero/zotero/tree/main/chrome/locale/zh-CN/zotero)
+  的用词，不要按英文自造或直译。动手前先在该目录的 `.properties` 与 `.ftl` 中检索
+  对应键值与英文原文，以源码为准，不凭记忆或社区习惯。本机 Zotero 安装包内也有同路径
+  的语言文件，可直接查找。
+- 插件自有功能需要与 Zotero 官方项区分时，可以在标准译名后加限定语，但不得另起
+  译名。例：条目字段 `extra` 的标准译名是「其他」，Banyan 的 extra 值列命名为
+  「其他字段」以区别于官方「其他」列，而不是「额外字段」。
 
 ## Lint、类型检查与构建
 
