@@ -55,8 +55,8 @@ pnpm start
 
 ## 实现约定
 
-文件与日志、类型与宿主 API、lint/typecheck 区域、生成文件与工具链约定见
-[编码约定](CODING_CONVENTIONS.md)。环境配置、代码归属和发布流程仍见本文。
+文件与日志、类型与宿主 API、界面文案与本地化、lint/typecheck 区域、生成文件与工具链
+约定见 [编码约定](CODING_CONVENTIONS.md)。环境配置、代码归属和发布流程仍见本文。
 
 ## Git 钩子
 
@@ -77,13 +77,13 @@ Zotero 测试需要配置 `.env` 或环境变量中的 `ZOTERO_PLUGIN_ZOTERO_BIN
 
 ## 测试
 
-| 测试层        | 命令                     | 适用范围                                 |
-| ------------- | ------------------------ | ---------------------------------------- |
-| Node.js       | `pnpm test:node`         | 解析、选择、校验、纯函数和样式 lint      |
-| Zotero 进程内 | `pnpm test`              | Gecko 沙箱、宿主 API、窗口生命周期       |
-| 提交前        | `pnpm test:dev`          | lint、Node 与非监听 Zotero 开发测试      |
-| 发布前        | `pnpm test:release`      | 重新构建、生产 XPI 启动和发布凭据验证    |
-| 真实 GUI      | 本地 `dev/` 手动验收记录 | 原生窗口、焦点、剪贴板、菜单、设置和迁移 |
+| 测试层        | 命令                | 适用范围                                 |
+| ------------- | ------------------- | ---------------------------------------- |
+| Node.js       | `pnpm test:node`    | 解析、选择、校验、纯函数和样式 lint      |
+| Zotero 进程内 | `pnpm test`         | Gecko 沙箱、宿主 API、窗口生命周期       |
+| 提交前        | `pnpm test:dev`     | lint、Node 与非监听 Zotero 开发测试      |
+| 发布前        | `pnpm test:release` | 重新构建、生产 XPI 启动和发布凭据验证    |
+| 真实 GUI      | 本地手动验收记录    | 原生窗口、焦点、剪贴板、菜单、设置和迁移 |
 
 测试应覆盖本次修改影响的行为。核心契约测试用于验证核心 API；插件运行时测试验证
 Gecko 适配；真实 GUI 验收用于确认自动化测试无法证明的宿主交互。真实 GUI 的执行结果
