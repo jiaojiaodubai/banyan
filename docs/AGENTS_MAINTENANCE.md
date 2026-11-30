@@ -28,7 +28,7 @@
 | 完成检查入口             | 是，一行链接            | —                                                                           |
 | 代码风格/日志/类型/lint  | 否                      | `docs/CODING_CONVENTIONS.md`                                                |
 | 工作流、提交、历史、验证 | 否                      | `docs/DEVELOPMENT_PRINCIPLES.md`                                            |
-| 架构、背景、历史         | 否                      | `docs/` 或 `dev/` 案例                                                      |
+| 架构、背景、历史         | 否                      | `docs/` 或本地案例                                                          |
 | 测试步骤、GUI 验收       | 否                      | `docs/CONTRIBUTING.md#测试`                                                 |
 | 单次事故的特殊规则       | 否                      | `docs/templates/INCIDENT-REVIEW.md`；若反复出现，再把通用部分升级为文档规则 |
 | 提交信息细节             | 否                      | `docs/DEVELOPMENT_PRINCIPLES.md#7-提交信息`；`AGENTS.md` 只保留一行格式约束 |
