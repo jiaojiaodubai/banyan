@@ -3,6 +3,7 @@
   id="banyan-document-items-dialog"
   persist="screenX screenY width height sizemode"
   xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:xul="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
   resizable="true"
 >
   <head>
@@ -68,7 +69,9 @@
         <span id="selection-count" class="selection-count"></span>
       </div>
 
-      <div id="items-table" class="items-table"></div>
+      <div class="virtualized-table-container">
+        <div id="items-tree"></div>
+      </div>
     </main>
 
     <footer class="dialog-footer">

@@ -2,8 +2,8 @@ html {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-width: 620px;
-  min-height: 360px;
+  min-width: 640px;
+  min-height: 380px;
 }
 
 body {
@@ -59,11 +59,51 @@ body {
   opacity: 0.8;
 }
 
-.items-table {
+/* Same container as bibliographyDialog's uncited-items list. */
+.virtualized-table-container {
+  display: flex;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
   border: 1px solid var(--fill-quarternary);
   border-radius: 5px;
   background: var(--material-sidepane);
+  overflow: hidden;
+}
+
+#items-tree {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+#items-tree .virtualized-table .cell {
+  padding-inline: 8px;
+}
+
+#items-tree .virtualized-table .cell:first-child {
+  padding-inline-start: 0;
+}
+
+#items-tree .cell-icon {
+  margin-inline-end: 4px;
+}
+
+/* Custom columns are not flex rows by default; make their cells fill the
+ * native column so the reason/status text is not shrink-wrapped into an
+ * ellipsis. */
+#items-tree .virtualized-table .cell.banyanReason,
+#items-tree .virtualized-table .cell.banyanStatus {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+#items-tree .virtualized-table .cell.banyanReason .label,
+#items-tree .virtualized-table .cell.banyanStatus .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
