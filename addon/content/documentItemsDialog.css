@@ -67,7 +67,7 @@ body {
 }
 
 #items-tree .virtualized-table .cell:first-child {
-  padding-inline-start: 10px;
+  padding-inline-start: 0;
 }
 
 #items-tree .cell-icon {
@@ -134,12 +134,6 @@ body {
 
 .action-buttons button {
   min-width: auto;
-}
-
-.selection-count {
-  margin-inline-start: 4px;
-  opacity: 0.8;
-  white-space: nowrap;
 }
 
 /* Keep the footer button pair on the same horizontal edge as the content. */

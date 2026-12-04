@@ -75,15 +75,7 @@ function allSelected(predicate: (row: Row) => boolean): boolean {
 }
 
 function updateToolbar(): void {
-  const count = document.querySelector<HTMLElement>("#selection-count");
-  if (count) {
-    count.textContent =
-      selectedItems.size > 0
-        ? t("document-items-dialog-selected", {
-            args: { count: selectedItems.size },
-          })
-        : "";
-  }
+  renderSummary();
   const importButton =
     document.querySelector<HTMLButtonElement>("#import-selected");
   if (importButton) {
@@ -120,6 +112,7 @@ function renderSummary(): void {
           args: {
             total: rows.length,
             ignored: rows.filter((row) => row.ignored).length,
+            selected: selectedItems.size,
           },
         });
 }
