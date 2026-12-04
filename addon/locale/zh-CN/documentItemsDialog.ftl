@@ -1,0 +1,16 @@
+document-items-dialog-title = 文档条目检查
+document-items-dialog-summary = 不可访问条目 { $total } 个，已忽略 { $ignored } 个
+document-items-dialog-empty = 没有不可访问条目。
+document-items-dialog-show-ignored = 显示已忽略
+document-items-dialog-untitled = 无标题条目
+document-items-dialog-apply = 应用并关闭
+document-items-dialog-cancel = 取消
+document-items-dialog-action-none = 不处理
+document-items-dialog-action-import = 导入到我的文库
+document-items-dialog-action-ignore = 忽略
+document-items-dialog-action-unignore = 取消忽略
+document-items-dialog-reason-deleted = 已删除
+document-items-dialog-reason-cross-library = 其他文库
+document-items-dialog-reason-unknown-group = 无群组权限
+document-items-dialog-reason-invalid-uri = 链接无效
+document-items-dialog-load-failed = 读取文档条目失败。

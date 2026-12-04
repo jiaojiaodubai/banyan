@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<html
+  id="banyan-document-items-dialog"
+  persist="screenX screenY width height sizemode"
+  xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:xul="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  resizable="true"
+>
+  <head>
+    <title data-l10n-id="document-items-dialog-title"></title>
+    <link rel="localization" href="zotero.ftl" />
+    <link rel="localization" href="__addonRef__-documentItemsDialog.ftl" />
+    <link rel="stylesheet" href="chrome://global/skin/global.css" />
+    <link rel="stylesheet" href="chrome://zotero/skin/zotero.css" />
+    <link rel="stylesheet" href="chrome://zotero/skin/overlay.css" />
+    <link rel="stylesheet" href="chrome://zotero-platform/content/zotero.css" />
+    <link
+      rel="stylesheet"
+      href="chrome://__addonRef__/content/dialogFooter.css"
+    />
+    <link
+      rel="stylesheet"
+      href="chrome://__addonRef__/content/documentItemsDialog.css"
+    />
+    <script src="chrome://zotero/content/include.js"></script>
+    <script src="chrome://zotero/content/customElements.js"></script>
+    <script src="chrome://__addonRef__/content/scripts/documentItemsDialogPage.js"></script>
+  </head>
+
+  <body>
+    <main class="dialog-content">
+      <p id="summary" class="summary"></p>
+      <label class="toggle">
+        <input id="showIgnored" type="checkbox" />
+        <span data-l10n-id="document-items-dialog-show-ignored"></span>
+      </label>
+      <div id="items" class="items"></div>
+    </main>
+    <footer class="dialog-footer">
+      <button
+        id="cancel"
+        type="button"
+        data-l10n-id="document-items-dialog-cancel"
+      ></button>
+      <button
+        id="apply"
+        type="button"
+        class="default"
+        data-l10n-id="document-items-dialog-apply"
+      ></button>
+    </footer>
+  </body>
+</html>

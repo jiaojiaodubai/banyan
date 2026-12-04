@@ -1,0 +1,16 @@
+document-items-dialog-title = Document Items
+document-items-dialog-summary = { $total } inaccessible item(s), { $ignored } ignored
+document-items-dialog-empty = No inaccessible items.
+document-items-dialog-show-ignored = Show ignored
+document-items-dialog-untitled = Untitled item
+document-items-dialog-apply = Apply and Close
+document-items-dialog-cancel = Cancel
+document-items-dialog-action-none = No action
+document-items-dialog-action-import = Import to My Library
+document-items-dialog-action-ignore = Ignore
+document-items-dialog-action-unignore = Unignore
+document-items-dialog-reason-deleted = deleted
+document-items-dialog-reason-cross-library = other library
+document-items-dialog-reason-unknown-group = no group access
+document-items-dialog-reason-invalid-uri = invalid link
+document-items-dialog-load-failed = Could not load document items.

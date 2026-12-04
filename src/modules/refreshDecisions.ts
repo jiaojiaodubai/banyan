@@ -50,6 +50,36 @@ export function collectContextDecisions(
   return result;
 }
 
+/** Flatten all "ignored" decisions (a URI ignored in any context is ignored). */
+export function collectIgnoredUris(
+  decisions: Map<string, ContextDecisions>,
+): Set<string> {
+  const ignored = new Set<string>();
+  for (const contextDecisions of decisions.values()) {
+    for (const [uri, decision] of Object.entries(contextDecisions)) {
+      if (decision === "ignored") {
+        ignored.add(uri);
+      }
+    }
+  }
+  return ignored;
+}
+
+/**
+ * Remove the host-private decisions extension before contexts reach core/style.
+ * The values are re-attached to the response source after generation instead.
+ */
+export function stripContextDecisions(contexts: unknown): void {
+  if (!Array.isArray(contexts)) {
+    return;
+  }
+  for (const context of contexts) {
+    if (context && typeof context === "object") {
+      delete (context as { decisions?: unknown }).decisions;
+    }
+  }
+}
+
 /** Re-attach decisions to the generated citations (matched by citation id). */
 export function attachContextDecisions(
   citations: ReadonlyArray<{ id?: unknown; source?: unknown }>,

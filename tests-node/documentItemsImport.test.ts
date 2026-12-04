@@ -72,13 +72,14 @@ describe("importInaccessibleItems", function () {
     delete (globalThis as Record<string, unknown>).Zotero;
   });
 
-  it("reuses a library item with the same DOI instead of duplicating it", async function () {
-    const existing = {
-      getField: (field: string) => (field === "DOI" ? "10.1000/ABC" : ""),
-    };
+  it("clones even when the library already has the same DOI", async function () {
+    // Official Citation Explorer "Add to Library" clones; a book section and
+    // its parent book can share an ISBN, so identifier reuse is unsafe.
     (globalThis as Record<string, unknown>).Zotero = {
       Libraries: { userLibraryID: 1 },
-      Items: { getAll: async () => [existing] },
+      Items: {
+        getAll: async () => [{ getField: () => "10.1000/ABC" }],
+      },
       Item: FakeZoteroItem,
     };
 
@@ -90,11 +91,11 @@ describe("importInaccessibleItems", function () {
       }),
     ]);
 
+    assert.lengthOf(FakeZoteroItem.created, 1);
     assert.equal(
       result.imported.get("old-uri"),
-      existing as unknown as Zotero.Item,
+      FakeZoteroItem.created[0] as unknown as Zotero.Item,
     );
-    assert.lengthOf(FakeZoteroItem.created, 0);
     assert.deepEqual(result.failed, []);
   });
 

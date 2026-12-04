@@ -1,5 +1,5 @@
 import type { Cite, CitationContext } from "@banyan/core/types/style";
-import type { RefreshContextData, RefreshWarning } from "../../typings/server";
+import type { RefreshWarning } from "../../typings/server";
 import { getZoteroItemUri, ZOTERO_ITEM_URI_KEY } from "./sandbox/items";
 import { useL10n } from "../utils/locale";
 import { checkURIAccessibility, type InaccessibleReason } from "../utils/uri";
@@ -28,25 +28,10 @@ const t = useL10n();
  */
 export async function scanInaccessibleItems(
   contexts: CitationContext[],
+  ignoredUris: ReadonlySet<string> = new Set(),
 ): Promise<InaccessibleItemInfo[]> {
   const inaccessibleItems: InaccessibleItemInfo[] = [];
   const seenUris = new Set<string>();
-  const ignoredUris = new Set<string>();
-
-  // Decisions are persisted by the word processor in the citation source and
-  // copied onto the context by the front-end. An "ignored" item must not
-  // reappear in refresh warnings or the document-items report.
-  for (const context of contexts) {
-    const decisions = (context as RefreshContextData).decisions;
-    if (!decisions) {
-      continue;
-    }
-    for (const [uri, decision] of Object.entries(decisions)) {
-      if (decision === "ignored") {
-        ignoredUris.add(uri);
-      }
-    }
-  }
 
   for (const context of contexts) {
     for (const cite of context.cites) {
@@ -273,10 +258,9 @@ export function selectCrossLibraryItems(
  * its own transaction (`saveTx`) so one bad entry cannot roll back the rest;
  * failures are returned to the caller instead of only being logged.
  *
- * Identity check: when the cached snapshot has a DOI or ISBN, an item already
- * present in the user library with the same identifier is reused instead of
- * creating a duplicate. Items without either identifier have no reliable
- * document-independent identity, so they are imported as-is.
+ * Identity: this intentionally does not auto-reuse by DOI/ISBN. The official
+ * Citation Explorer "Add to Library" clones the item; identifier-based reuse
+ * would conflate a bookSection with its parent book (shared ISBN).
  */
 export async function importInaccessibleItems(
   inaccessibleItems: InaccessibleItemInfo[],
@@ -293,60 +277,14 @@ export async function importInaccessibleItems(
     return { imported, failed };
   }
 
-  let libraryItems: Zotero.Item[] | null = null;
-  const findExisting = async (
-    cachedItem: InaccessibleItemInfo["cite"]["item"],
-  ): Promise<Zotero.Item | null> => {
-    const doi =
-      typeof cachedItem.DOI === "string"
-        ? cachedItem.DOI.trim().toLowerCase()
-        : "";
-    const isbn =
-      typeof cachedItem.ISBN === "string"
-        ? cachedItem.ISBN.trim().toLowerCase()
-        : "";
-    if (!doi && !isbn) {
-      return null;
-    }
-    if (!libraryItems) {
-      libraryItems = await Zotero.Items.getAll(
-        Zotero.Libraries.userLibraryID,
-        true,
-        false,
-      );
-    }
-    return (
-      libraryItems.find((candidate) => {
-        if (doi) {
-          const candidateDOI = String(candidate.getField("DOI") || "")
-            .trim()
-            .toLowerCase();
-          if (candidateDOI && candidateDOI === doi) {
-            return true;
-          }
-        }
-        if (isbn) {
-          const candidateISBN = String(candidate.getField("ISBN") || "")
-            .trim()
-            .toLowerCase();
-          if (candidateISBN && candidateISBN === isbn) {
-            return true;
-          }
-        }
-        return false;
-      }) ?? null
-    );
-  };
-
   for (const info of itemsToImport) {
     try {
       const cachedItem = info.cite.item;
-      const existing = await findExisting(cachedItem);
-      if (existing) {
-        imported.set(info.uri, existing);
-        continue;
-      }
 
+      // Match Zotero's Citation Explorer "Add to Library" behavior: clone the
+      // cached item and link it. Do not silently reuse an existing item by
+      // DOI/ISBN --- a bookSection and its parent book share an ISBN, and a
+      // hidden reuse would relink the citation to the wrong work.
       // Create new item in user's library
       const newItem = new Zotero.Item(cachedItem.itemType);
 

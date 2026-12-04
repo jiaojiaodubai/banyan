@@ -3,6 +3,8 @@ import type { Cite } from "@banyan/core/types/style";
 import {
   attachContextDecisions,
   collectContextDecisions,
+  collectIgnoredUris,
+  stripContextDecisions,
 } from "../src/modules/refreshDecisions";
 import {
   scanInaccessibleItems,
@@ -35,6 +37,21 @@ describe("refresh decisions", function () {
     assert.deepEqual(Array.from(decisions.keys()), ["ctx-a", "ctx-b"]);
     assert.deepEqual(decisions.get("ctx-a"), { "uri-a": "ignored" });
     assert.deepEqual(decisions.get("ctx-b"), { "uri-b": "ignored" });
+  });
+
+  it("flattens ignored URIs and strips the private field", function () {
+    const decisions = collectContextDecisions([
+      { id: "ctx-a", decisions: { "uri-a": "ignored" } },
+      { id: "ctx-b", decisions: { "uri-b": "kept" } },
+    ]);
+    assert.deepEqual(Array.from(collectIgnoredUris(decisions)), ["uri-a"]);
+    const contexts = [
+      { id: "ctx-a", decisions: { "uri-a": "ignored" }, cites: [] },
+      { id: "ctx-b", cites: [] },
+    ];
+    stripContextDecisions(contexts);
+    assert.notProperty(contexts[0], "decisions");
+    assert.deepEqual(contexts[1], { id: "ctx-b", cites: [] });
   });
 
   it("re-attaches decisions by citation id only when both sides exist", function () {
@@ -76,7 +93,10 @@ describe("refresh decisions", function () {
 
     // The decision check runs before any Zotero lookup, so this test needs no
     // global Zotero stub.
-    const result = await scanInaccessibleItems(contexts as never);
+    const result = await scanInaccessibleItems(
+      contexts as never,
+      new Set(["http://zotero.org/users/1/items/IGNORED"]),
+    );
     assert.deepEqual(result, []);
   });
 

@@ -10,6 +10,7 @@ import type {
   DocumentItemInfo,
   DocumentItemsImportRequestData,
   DocumentItemsImportResponseData,
+  DocumentItemsRepairRequestData,
   DocumentItemsRequestData,
   DocumentItemsResponseData,
   ErrorCode,
@@ -53,15 +54,18 @@ import {
   restoreBanyanCORS as restoreBanyanCORSPatch,
 } from "./corsPatch";
 import {
-  tryAcquireDocumentLock,
-  tryAcquireStyleLock,
+  acquireDocumentLockWithin,
+  acquireStyleLockWithin,
   withDocumentLock,
   type LockHandle,
 } from "./documentLock";
 import { updateCitationColumnFromRefresh } from "../citedItemsSearch";
+import { openDocumentItemsRepairDialog } from "../../dialogs/documentItemsDialog";
 import {
   attachContextDecisions,
   collectContextDecisions,
+  collectIgnoredUris,
+  stripContextDecisions,
 } from "../refreshDecisions";
 import { initializeHttpsProxy, stopHttpsProxy } from "./httpsProxy";
 import { useL10n } from "../../utils/locale";
@@ -664,12 +668,23 @@ function handleRefreshRequest(
               : "Another refresh is already generating with this style; retry when it finishes",
           ),
         );
-      documentLock = tryAcquireDocumentLock(documentId) ?? undefined;
+      // Bounded wait, not an immediate 409: WPS is asynchronous and may start
+      // a second refresh/bibliography action while the previous one is still
+      // finishing. The budget stays far below the 300 s watchdog (and the
+      // official 15 s prompt threshold), then reports 409 rather than stacking
+      // another 300 s freeze.
+      const lockDeadline = Date.now() + 10000;
+      documentLock =
+        (await acquireDocumentLockWithin(documentId, 10000)) ?? undefined;
       if (!documentLock) {
         finish(busy("document"));
         return;
       }
-      styleLock = tryAcquireStyleLock(refreshData.style.id) ?? undefined;
+      styleLock =
+        (await acquireStyleLockWithin(
+          refreshData.style.id,
+          Math.max(0, lockDeadline - Date.now()),
+        )) ?? undefined;
       if (!styleLock) {
         finish(busy("style"));
         return;
@@ -685,7 +700,10 @@ function handleRefreshRequest(
         // front-end offers repair/import from its own non-blocking UI.
         try {
           warnings = buildRefreshWarnings(
-            await scanInaccessibleItems(contexts),
+            await scanInaccessibleItems(
+              contexts,
+              collectIgnoredUris(contextDecisions),
+            ),
           );
         } catch (error) {
           log.warn(
@@ -693,7 +711,13 @@ function handleRefreshRequest(
             error,
           );
         }
+        // V5: decisions are host-private metadata. Strip them after the scan
+        // and before core/style sees the contexts so a public style cannot
+        // grow a dependency on them.
+        stripContextDecisions(contexts);
         contexts = await syncContextsWithLiveItems(contexts);
+      } else {
+        stripContextDecisions(contexts);
       }
 
       const { citations, bibliography } = await style.generate(
@@ -971,13 +995,23 @@ export function registerEndpoints(): void {
     }
 
     try {
+      const contextDecisions = collectContextDecisions(
+        request.contexts as RefreshContextData[],
+      );
+      const ignoredUris = collectIgnoredUris(contextDecisions);
       // Read-only scan: no document/style lock and no style execution.
-      const inaccessible = await scanInaccessibleItems(contexts);
+      const inaccessible = await scanInaccessibleItems(
+        contexts,
+        request.includeIgnored ? new Set() : ignoredUris,
+      );
       const items: DocumentItemInfo[] = inaccessible.map((info) => {
         const item: DocumentItemInfo = {
           uri: info.uri,
           reason: info.reason,
         };
+        if (ignoredUris.has(info.uri)) {
+          item.ignored = true;
+        }
         const title = info.cite.item.title;
         if (typeof title === "string" && title.length > 0) {
           item.title = title;
@@ -1001,6 +1035,54 @@ export function registerEndpoints(): void {
         responseError<"document-items">(
           "internal_error",
           "Failed to scan document items",
+        ),
+      );
+    }
+  });
+
+  registerJsonEndpoint("document-items/repair", async ({ data }) => {
+    if (!data?.documentId || !Array.isArray(data.contexts)) {
+      return json(
+        400,
+        responseError<"document-items/repair">(
+          "invalid_params",
+          "Document items repair request must include documentId and contexts",
+        ),
+      );
+    }
+    const request = data as DocumentItemsRepairRequestData;
+    let contexts: CitationContext[];
+    try {
+      contexts = normalizeCitationContexts(request.contexts);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return json(
+        400,
+        responseError<"document-items/repair">("invalid_params", message),
+      );
+    }
+    try {
+      const actions =
+        (await openDocumentItemsRepairDialog(request.documentId, contexts)) ??
+        [];
+      return json(200, responseOk<"document-items/repair">({ actions }));
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      log.error("document-items/repair failed", error);
+      if (code === "http_409") {
+        return json(
+          409,
+          responseError<"document-items/repair">(
+            "http_409",
+            "Another document-items dialog is already open",
+          ),
+        );
+      }
+      return json(
+        500,
+        responseError<"document-items/repair">(
+          "internal_error",
+          "Failed to open the document-items dialog",
         ),
       );
     }
@@ -1031,7 +1113,13 @@ export function registerEndpoints(): void {
     }
 
     try {
-      const inaccessible = await scanInaccessibleItems(contexts);
+      const contextDecisions = collectContextDecisions(
+        request.contexts as RefreshContextData[],
+      );
+      const inaccessible = await scanInaccessibleItems(
+        contexts,
+        collectIgnoredUris(contextDecisions),
+      );
       const crossLibrary = selectCrossLibraryItems(inaccessible, request.uris);
 
       // Only cross-library entries carry usable cached metadata; deleted and

@@ -47,6 +47,10 @@ export type RouteTable = {
     req: DocumentItemsImportRequestData;
     res: DocumentItemsImportResponseData;
   };
+  "document-items/repair": {
+    req: DocumentItemsRepairRequestData;
+    res: DocumentItemsRepairResponseData;
+  };
 };
 
 /**
@@ -147,7 +151,9 @@ export type BibliographyResponseData = BibliographyLineAndSource | null;
  */
 export type DocumentItemsRequestData = {
   documentId: string;
-  contexts: CitationContext[];
+  contexts: RefreshContextData[];
+  /** Include entries already marked ignored so the UI can unignore them. */
+  includeIgnored?: boolean;
 };
 
 /** One distinct inaccessible item found in a document. */
@@ -158,6 +164,8 @@ export type DocumentItemInfo = {
   title?: string;
   /** Cached item type for display, when the context has one. */
   itemType?: string;
+  /** True when the document carries a decision marking this URI ignored. */
+  ignored?: boolean;
 };
 
 export type DocumentItemsResponseData = {
@@ -174,7 +182,7 @@ export type DocumentItemsResponseData = {
  */
 export type DocumentItemsImportRequestData = {
   documentId: string;
-  contexts: CitationContext[];
+  contexts: RefreshContextData[];
   /**
    * URIs to import. Omit the field to import every cross-library item; an
    * explicit empty array imports nothing.
@@ -198,6 +206,21 @@ export type DocumentItemsImportFailure = {
 export type DocumentItemsImportResponseData = {
   imported: ImportedDocumentItem[];
   failed: DocumentItemsImportFailure[];
+};
+
+/** Actions returned by the plugin-owned document-items dialog (mode B). */
+export type DocumentItemsRepairAction =
+  | { kind: "import"; uris: string[] }
+  | { kind: "ignore"; uri: string }
+  | { kind: "unignore"; uri: string };
+
+export type DocumentItemsRepairRequestData = {
+  documentId: string;
+  contexts: RefreshContextData[];
+};
+
+export type DocumentItemsRepairResponseData = {
+  actions: DocumentItemsRepairAction[];
 };
 
 export type RefreshRequestData = {
