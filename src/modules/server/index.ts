@@ -7,6 +7,11 @@ import type {
   CitationDialogRequestData,
   CitationResponseData,
   ConvertRequestData,
+  DocumentItemInfo,
+  DocumentItemsImportRequestData,
+  DocumentItemsImportResponseData,
+  DocumentItemsRequestData,
+  DocumentItemsResponseData,
   ErrorCode,
   HttpPath,
   ProgressRequestData,
@@ -35,6 +40,7 @@ import { syncContextsWithLiveItems } from "../sandbox/items";
 import { getStyleFaultCode } from "../sandbox/faults";
 import {
   buildRefreshWarnings,
+  importInaccessibleItems,
   scanInaccessibleItems,
 } from "../inaccessibleItems";
 import { convertCitationFields } from "../converter";
@@ -594,6 +600,9 @@ function handleRefreshRequest(
 
   const refreshData = data as RefreshRequestData;
   const documentId = refreshData.documentId;
+  // Front-end-kept decisions live in the context (copied from source); keep
+  // them out of style validation but re-attach them to the response source.
+  const contextDecisions = collectContextDecisions(refreshData.contexts);
 
   // The core re-checks the same shape and answers `generate-input`; doing it
   // here first turns a bad request into 400 instead of a 500.
@@ -681,6 +690,7 @@ function handleRefreshRequest(
         contexts,
         refreshData.style.options,
       );
+      attachContextDecisions(citations, contextDecisions);
 
       // The watchdog force-released our lock, so a later request may already
       // own this document/style. Abandon this stale result instead of racing
@@ -712,6 +722,55 @@ function handleRefreshRequest(
       finishWithError(error);
     }
   })();
+}
+
+type ContextDecisions = Record<string, string>;
+
+function collectContextDecisions(
+  contexts: unknown,
+): Map<string, ContextDecisions> {
+  const result = new Map<string, ContextDecisions>();
+  if (!Array.isArray(contexts)) {
+    return result;
+  }
+  for (const context of contexts) {
+    if (!context || typeof context !== "object") {
+      continue;
+    }
+    const row = context as { id?: unknown; decisions?: unknown };
+    const id = typeof row.id === "string" ? row.id : "";
+    const decisions = row.decisions;
+    if (!id || !decisions || typeof decisions !== "object") {
+      continue;
+    }
+    const kept: ContextDecisions = {};
+    for (const [uri, decision] of Object.entries(decisions)) {
+      if (typeof decision === "string" && decision.length > 0) {
+        kept[uri] = decision;
+      }
+    }
+    if (Object.keys(kept).length > 0) {
+      result.set(id, kept);
+    }
+  }
+  return result;
+}
+
+function attachContextDecisions(
+  citations: ReadonlyArray<{ id?: unknown; source?: unknown }>,
+  decisions: Map<string, ContextDecisions>,
+): void {
+  if (decisions.size === 0) {
+    return;
+  }
+  for (const citation of citations) {
+    const id = typeof citation.id === "string" ? citation.id : "";
+    const kept = decisions.get(id);
+    if (!kept || !citation.source || typeof citation.source !== "object") {
+      continue;
+    }
+    (citation.source as { decisions?: ContextDecisions }).decisions = kept;
+  }
 }
 
 /**
@@ -924,6 +983,126 @@ export function registerEndpoints(): void {
         );
       }
     });
+  });
+
+  registerJsonEndpoint("document-items", async ({ data }) => {
+    if (!data?.documentId || !Array.isArray(data.contexts)) {
+      return json(
+        400,
+        responseError<"document-items">(
+          "invalid_params",
+          "Document items request must include documentId and contexts",
+        ),
+      );
+    }
+
+    const request = data as DocumentItemsRequestData;
+    let contexts: CitationContext[];
+    try {
+      contexts = normalizeCitationContexts(request.contexts);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log.warn("document-items: invalid contexts", error);
+      return json(
+        400,
+        responseError<"document-items">("invalid_params", message),
+      );
+    }
+
+    try {
+      // Read-only scan: no document/style lock and no style execution.
+      const inaccessible = await scanInaccessibleItems(contexts);
+      const items: DocumentItemInfo[] = inaccessible.map((info) => {
+        const item: DocumentItemInfo = {
+          uri: info.uri,
+          reason: info.reason,
+        };
+        const title = info.cite.item.title;
+        if (typeof title === "string" && title.length > 0) {
+          item.title = title;
+        }
+        const itemType = info.cite.item.itemType;
+        if (typeof itemType === "string" && itemType.length > 0) {
+          item.itemType = itemType;
+        }
+        return item;
+      });
+      return json(
+        200,
+        responseOk<"document-items">({
+          items,
+        } satisfies DocumentItemsResponseData),
+      );
+    } catch (error) {
+      log.error("document-items scan failed", error);
+      return json(
+        500,
+        responseError<"document-items">(
+          "internal_error",
+          "Failed to scan document items",
+        ),
+      );
+    }
+  });
+
+  registerJsonEndpoint("document-items/import", async ({ data }) => {
+    if (!data?.documentId || !Array.isArray(data.contexts)) {
+      return json(
+        400,
+        responseError<"document-items/import">(
+          "invalid_params",
+          "Document items import request must include documentId and contexts",
+        ),
+      );
+    }
+
+    const request = data as DocumentItemsImportRequestData;
+    let contexts: CitationContext[];
+    try {
+      contexts = normalizeCitationContexts(request.contexts);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log.warn("document-items/import: invalid contexts", error);
+      return json(
+        400,
+        responseError<"document-items/import">("invalid_params", message),
+      );
+    }
+
+    try {
+      const wanted = new Set(Array.isArray(request.uris) ? request.uris : []);
+      const inaccessible = await scanInaccessibleItems(contexts);
+      const crossLibrary = inaccessible.filter(
+        (info) =>
+          info.reason === "cross-library" &&
+          (wanted.size === 0 || wanted.has(info.uri)),
+      );
+
+      // Only cross-library entries carry usable cached metadata; deleted and
+      // unknown-group rows remain for the user to resolve in Zotero.
+      const imported = await importInaccessibleItems(crossLibrary);
+      const rows: DocumentItemsImportResponseData["imported"] = Array.from(
+        imported,
+        ([oldUri, item]) => ({
+          oldUri,
+          newUri: Zotero.URI.getItemURI(item),
+          itemId: item.id,
+          key: item.key,
+          libraryID: item.libraryID,
+        }),
+      );
+
+      return json(200, responseOk<"document-items/import">({ imported: rows }));
+    } catch (error) {
+      log.error("document-items/import failed", error);
+      return json(
+        500,
+        responseError<"document-items/import">(
+          "internal_error",
+          "Failed to import document items",
+        ),
+      );
+    }
   });
 
   registerJsonEndpoint("progress", async ({ data }) => {

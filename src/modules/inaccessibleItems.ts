@@ -31,11 +31,31 @@ export async function scanInaccessibleItems(
 ): Promise<InaccessibleItemInfo[]> {
   const inaccessibleItems: InaccessibleItemInfo[] = [];
   const seenUris = new Set<string>();
+  const ignoredUris = new Set<string>();
+
+  // Decisions are persisted by the word processor in the citation source and
+  // copied onto the context by the front-end. An "ignored" item must not
+  // reappear in refresh warnings or the document-items report.
+  for (const context of contexts) {
+    const decisions = (
+      context as CitationContext & {
+        decisions?: Record<string, string>;
+      }
+    ).decisions;
+    if (!decisions) {
+      continue;
+    }
+    for (const [uri, decision] of Object.entries(decisions)) {
+      if (decision === "ignored") {
+        ignoredUris.add(uri);
+      }
+    }
+  }
 
   for (const context of contexts) {
     for (const cite of context.cites) {
       const uri = getZoteroItemUri(cite.item);
-      if (!uri || seenUris.has(uri)) {
+      if (!uri || seenUris.has(uri) || ignoredUris.has(uri)) {
         continue;
       }
       seenUris.add(uri);
@@ -239,69 +259,86 @@ export async function importInaccessibleItems(
     return imported;
   }
 
-  await Zotero.DB.executeTransaction(async () => {
-    for (const info of itemsToImport) {
-      try {
-        // Create new item in user's library
-        const newItem = new Zotero.Item(info.cite.item.itemType);
+  // Save each imported item independently. The old single-transaction form
+  // failed silently in Zotero 11 for this flow; a partial import is acceptable
+  // for a user-triggered repair, and the response only maps saved items.
+  for (const info of itemsToImport) {
+    try {
+      // Create new item in user's library
+      const newItem = new Zotero.Item(info.cite.item.itemType);
 
-        // Copy metadata from cached item
-        const cachedItem = info.cite.item;
+      // Copy metadata from cached item
+      const cachedItem = info.cite.item;
 
-        // Set basic fields
-        if (cachedItem.title) {
-          newItem.setField("title", cachedItem.title);
-        }
-        if (cachedItem.date) {
-          newItem.setField("date", cachedItem.date);
-        }
+      // Set basic fields
+      if (cachedItem.title) {
+        newItem.setField("title", cachedItem.title);
+      }
+      if (cachedItem.date) {
+        newItem.setField("date", cachedItem.date);
+      }
 
-        // Copy all other fields
-        for (const [field, value] of Object.entries(cachedItem)) {
-          if (
-            typeof value === "string" &&
-            field !== "id" &&
-            field !== "itemType" &&
-            field !== "title" &&
-            field !== "date" &&
-            field !== ZOTERO_ITEM_URI_KEY
-          ) {
-            try {
-              newItem.setField(field, value);
-            } catch {
-              // Skip invalid fields
-            }
+      // Copy all other fields
+      for (const [field, value] of Object.entries(cachedItem)) {
+        if (
+          typeof value === "string" &&
+          field !== "id" &&
+          field !== "itemType" &&
+          field !== "title" &&
+          field !== "date" &&
+          field !== ZOTERO_ITEM_URI_KEY
+        ) {
+          try {
+            newItem.setField(field, value);
+          } catch {
+            // Skip invalid fields
           }
         }
+      }
 
-        // Copy creators
-        if (Array.isArray(cachedItem.creators)) {
-          for (let i = 0; i < cachedItem.creators.length; i++) {
+      // Copy creators. Cached Banyan creators carry a single `name`, while
+      // Zotero.Item.setCreator wants firstName/lastName; a bare `name` makes
+      // save() fail for some item types.
+      if (Array.isArray(cachedItem.creators)) {
+        for (let i = 0; i < cachedItem.creators.length; i++) {
+          const cachedCreator = cachedItem.creators[i];
+          if (!cachedCreator || typeof cachedCreator !== "object") {
+            continue;
+          }
+          const creator: Record<string, unknown> = {
+            ...(cachedCreator as Record<string, unknown>),
+          };
+          if (typeof creator.name === "string" && creator.name.length > 0) {
+            creator.lastName = creator.name;
+            creator.firstName = "";
+            delete creator.name;
+          }
+          try {
             newItem.setCreator(
               i,
               // TODO: Remove this assertion after zotero-types syncs newer
               // Zotero creator types such as "originalCreator".
-              cachedItem.creators[i] as Parameters<
-                Zotero.Item["setCreator"]
-              >[1],
+              creator as unknown as Parameters<Zotero.Item["setCreator"]>[1],
             );
+          } catch (e) {
+            log.warn("Skipped an incompatible creator while importing", e);
           }
         }
-
-        // Copy tags
-        if (Array.isArray(cachedItem.tags)) {
-          for (const tag of cachedItem.tags) {
-            newItem.addTag(tag);
-          }
-        }
-
-        await newItem.save();
-        imported.set(info.uri, newItem);
-      } catch (e) {
-        log.error("Failed to import items", e);
       }
+
+      // Copy tags
+      if (Array.isArray(cachedItem.tags)) {
+        for (const tag of cachedItem.tags) {
+          newItem.addTag(tag);
+        }
+      }
+
+      await newItem.save();
+      imported.set(info.uri, newItem);
+    } catch (e) {
+      log.error("Failed to import items", e);
     }
-  });
+  }
 
   return imported;
 }

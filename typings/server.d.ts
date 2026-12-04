@@ -39,6 +39,14 @@ export type RouteTable = {
     req: ProgressRequestData;
     res: ProgressResponseData;
   };
+  "document-items": {
+    req: DocumentItemsRequestData;
+    res: DocumentItemsResponseData;
+  };
+  "document-items/import": {
+    req: DocumentItemsImportRequestData;
+    res: DocumentItemsImportResponseData;
+  };
 };
 
 export type HttpPath = keyof RouteTable;
@@ -119,6 +127,59 @@ export type BibliographyRequestData = BibliographyLineAndSource & {
 export type BibliographyResponseData = BibliographyLineAndSource | null;
 
 /* Refresh */
+/**
+ * Read-only document item inspection (`POST /banyan/document-items`).
+ *
+ * The front-end sends the same citation contexts it would send to refresh;
+ * the backend only scans item identities and reports inaccessible items. It
+ * does not take a document/style lock and never runs a style script.
+ */
+export type DocumentItemsRequestData = {
+  documentId: string;
+  contexts: CitationContext[];
+};
+
+/** One distinct inaccessible item found in a document. */
+export type DocumentItemInfo = {
+  uri: string;
+  reason: "deleted" | "cross-library" | "unknown-group" | "invalid-uri";
+  /** Cached title for display, when the context has one. */
+  title?: string;
+  /** Cached item type for display, when the context has one. */
+  itemType?: string;
+};
+
+export type DocumentItemsResponseData = {
+  items: DocumentItemInfo[];
+};
+
+/**
+ * Import cross-library items into the current library
+ * (`POST /banyan/document-items/import`).
+ *
+ * Only items whose `reason` is `cross-library` are imported. The response maps
+ * each old URI to the newly created item so the front-end can rewrite field
+ * data before refreshing.
+ */
+export type DocumentItemsImportRequestData = {
+  documentId: string;
+  contexts: CitationContext[];
+  /** URIs to import; when omitted, every cross-library item is imported. */
+  uris?: string[];
+};
+
+export type ImportedDocumentItem = {
+  oldUri: string;
+  newUri: string;
+  itemId: number;
+  key: string;
+  libraryID: number;
+};
+
+export type DocumentItemsImportResponseData = {
+  imported: ImportedDocumentItem[];
+};
+
 export type RefreshRequestData = {
   documentId: string;
   style: StyleBinding;
