@@ -18,6 +18,10 @@ describe("server document locks", function () {
     };
   });
 
+  afterEach(function () {
+    delete (globalThis as { Zotero?: unknown }).Zotero;
+  });
+
   it("answers busy instead of queueing a second refresh", function () {
     const first = tryAcquireDocumentLock("doc-busy");
     assert.isNotNull(first);
@@ -45,6 +49,20 @@ describe("server document locks", function () {
     otherDocument!.release();
     styleLock!.release();
     documentLock!.release();
+  });
+
+  it("force-releases a lock after the watchdog fires", async function () {
+    (globalThis as { Zotero?: unknown }).Zotero = {
+      Prefs: {
+        get: () => 30,
+        set: () => undefined,
+      },
+    };
+    const lock = tryAcquireDocumentLock("doc-watchdog");
+    assert.isNotNull(lock);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.isTrue(lock!.forceReleased);
+    lock!.release();
   });
 
   it("still queues blocking acquisitions behind the holder", async function () {

@@ -1,5 +1,5 @@
 import type { Cite, CitationContext } from "@banyan/core/types/style";
-import type { RefreshWarning } from "../../typings/server";
+import type { RefreshContextData, RefreshWarning } from "../../typings/server";
 import { getZoteroItemUri, ZOTERO_ITEM_URI_KEY } from "./sandbox/items";
 import { useL10n } from "../utils/locale";
 import { checkURIAccessibility, type InaccessibleReason } from "../utils/uri";
@@ -37,11 +37,7 @@ export async function scanInaccessibleItems(
   // copied onto the context by the front-end. An "ignored" item must not
   // reappear in refresh warnings or the document-items report.
   for (const context of contexts) {
-    const decisions = (
-      context as CitationContext & {
-        decisions?: Record<string, string>;
-      }
-    ).decisions;
+    const decisions = (context as RefreshContextData).decisions;
     if (!decisions) {
       continue;
     }
@@ -87,15 +83,12 @@ export function buildRefreshWarnings(
   items: InaccessibleItemInfo[],
 ): RefreshWarning[] {
   return items.map((info) => {
-    const warning: RefreshWarning = {
+    return {
       code: "inaccessible-item",
       contextId: info.contextId,
       reason: info.reason,
-    };
-    if (info.uri) {
-      warning.uri = info.uri;
-    }
-    return warning;
+      uri: info.uri,
+    } satisfies RefreshWarning;
   });
 }
 
@@ -245,10 +238,51 @@ export async function showInaccessibleItemsDialog(
  * @param inaccessibleItems - Array of inaccessible item information
  * @returns Map of old URI to new item
  */
+export type ImportInaccessibleFailure = {
+  uri: string;
+  message: string;
+};
+
+export type ImportInaccessibleResult = {
+  imported: Map<string, Zotero.Item>;
+  failed: ImportInaccessibleFailure[];
+};
+
+/**
+ * Select the cross-library items the caller asked to import.
+ *
+ * `uris === undefined` means "all cross-library items"; an explicit empty
+ * array means "import nothing". The distinction matters for idempotent callers.
+ */
+export function selectCrossLibraryItems(
+  items: InaccessibleItemInfo[],
+  uris?: string[],
+): InaccessibleItemInfo[] {
+  const wanted = Array.isArray(uris) ? new Set(uris) : null;
+  return items.filter(
+    (info) =>
+      info.reason === "cross-library" &&
+      (wanted === null || wanted.has(info.uri)),
+  );
+}
+
+/**
+ * Import inaccessible items to the current user's library.
+ *
+ * Only cross-library items carry usable cached metadata. Each item is saved in
+ * its own transaction (`saveTx`) so one bad entry cannot roll back the rest;
+ * failures are returned to the caller instead of only being logged.
+ *
+ * Identity check: when the cached snapshot has a DOI or ISBN, an item already
+ * present in the user library with the same identifier is reused instead of
+ * creating a duplicate. Items without either identifier have no reliable
+ * document-independent identity, so they are imported as-is.
+ */
 export async function importInaccessibleItems(
   inaccessibleItems: InaccessibleItemInfo[],
-): Promise<Map<string, Zotero.Item>> {
+): Promise<ImportInaccessibleResult> {
   const imported = new Map<string, Zotero.Item>();
+  const failed: ImportInaccessibleFailure[] = [];
 
   // Only import cross-library items (not deleted or unknown-group)
   const itemsToImport = inaccessibleItems.filter(
@@ -256,19 +290,65 @@ export async function importInaccessibleItems(
   );
 
   if (itemsToImport.length === 0) {
-    return imported;
+    return { imported, failed };
   }
 
-  // Save each imported item independently. The old single-transaction form
-  // failed silently in Zotero 11 for this flow; a partial import is acceptable
-  // for a user-triggered repair, and the response only maps saved items.
+  let libraryItems: Zotero.Item[] | null = null;
+  const findExisting = async (
+    cachedItem: InaccessibleItemInfo["cite"]["item"],
+  ): Promise<Zotero.Item | null> => {
+    const doi =
+      typeof cachedItem.DOI === "string"
+        ? cachedItem.DOI.trim().toLowerCase()
+        : "";
+    const isbn =
+      typeof cachedItem.ISBN === "string"
+        ? cachedItem.ISBN.trim().toLowerCase()
+        : "";
+    if (!doi && !isbn) {
+      return null;
+    }
+    if (!libraryItems) {
+      libraryItems = await Zotero.Items.getAll(
+        Zotero.Libraries.userLibraryID,
+        true,
+        false,
+      );
+    }
+    return (
+      libraryItems.find((candidate) => {
+        if (doi) {
+          const candidateDOI = String(candidate.getField("DOI") || "")
+            .trim()
+            .toLowerCase();
+          if (candidateDOI && candidateDOI === doi) {
+            return true;
+          }
+        }
+        if (isbn) {
+          const candidateISBN = String(candidate.getField("ISBN") || "")
+            .trim()
+            .toLowerCase();
+          if (candidateISBN && candidateISBN === isbn) {
+            return true;
+          }
+        }
+        return false;
+      }) ?? null
+    );
+  };
+
   for (const info of itemsToImport) {
     try {
-      // Create new item in user's library
-      const newItem = new Zotero.Item(info.cite.item.itemType);
-
-      // Copy metadata from cached item
       const cachedItem = info.cite.item;
+      const existing = await findExisting(cachedItem);
+      if (existing) {
+        imported.set(info.uri, existing);
+        continue;
+      }
+
+      // Create new item in user's library
+      const newItem = new Zotero.Item(cachedItem.itemType);
 
       // Set basic fields
       if (cachedItem.title) {
@@ -333,12 +413,14 @@ export async function importInaccessibleItems(
         }
       }
 
-      await newItem.save();
+      await newItem.saveTx();
       imported.set(info.uri, newItem);
     } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      failed.push({ uri: info.uri, message });
       log.error("Failed to import items", e);
     }
   }
 
-  return imported;
+  return { imported, failed };
 }

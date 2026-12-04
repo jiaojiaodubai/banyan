@@ -14,6 +14,7 @@ import type {
   DocumentItemsResponseData,
   ErrorCode,
   HttpPath,
+  RefreshContextData,
   ProgressRequestData,
   RefreshRequestData,
   RefreshWarning,
@@ -42,6 +43,7 @@ import {
   buildRefreshWarnings,
   importInaccessibleItems,
   scanInaccessibleItems,
+  selectCrossLibraryItems,
 } from "../inaccessibleItems";
 import { convertCitationFields } from "../converter";
 import type { CitationContext } from "@banyan/core/types/style";
@@ -57,6 +59,10 @@ import {
   type LockHandle,
 } from "./documentLock";
 import { updateCitationColumnFromRefresh } from "../citedItemsSearch";
+import {
+  attachContextDecisions,
+  collectContextDecisions,
+} from "../refreshDecisions";
 import { initializeHttpsProxy, stopHttpsProxy } from "./httpsProxy";
 import { useL10n } from "../../utils/locale";
 import { createLogger } from "../../utils/logger";
@@ -602,7 +608,9 @@ function handleRefreshRequest(
   const documentId = refreshData.documentId;
   // Front-end-kept decisions live in the context (copied from source); keep
   // them out of style validation but re-attach them to the response source.
-  const contextDecisions = collectContextDecisions(refreshData.contexts);
+  const contextDecisions = collectContextDecisions(
+    refreshData.contexts as RefreshContextData[],
+  );
 
   // The core re-checks the same shape and answers `generate-input`; doing it
   // here first turns a bad request into 400 instead of a 500.
@@ -646,22 +654,24 @@ function handleRefreshRequest(
       // Fail fast instead of queueing behind a wedged refresh. The previous
       // behavior parked the request on these locks, which kept the calling
       // word processor frozen until the 300 s watchdog fired.
-      const busy = () =>
+      const busy = (scope: "document" | "style") =>
         json(
           409,
           responseError<"refresh">(
             "http_409",
-            "Another refresh is already running for this document or its style; retry when it finishes",
+            scope === "document"
+              ? "Another refresh is already running for this document; retry when it finishes"
+              : "Another refresh is already generating with this style; retry when it finishes",
           ),
         );
       documentLock = tryAcquireDocumentLock(documentId) ?? undefined;
       if (!documentLock) {
-        finish(busy());
+        finish(busy("document"));
         return;
       }
       styleLock = tryAcquireStyleLock(refreshData.style.id) ?? undefined;
       if (!styleLock) {
-        finish(busy());
+        finish(busy("style"));
         return;
       }
 
@@ -722,55 +732,6 @@ function handleRefreshRequest(
       finishWithError(error);
     }
   })();
-}
-
-type ContextDecisions = Record<string, string>;
-
-function collectContextDecisions(
-  contexts: unknown,
-): Map<string, ContextDecisions> {
-  const result = new Map<string, ContextDecisions>();
-  if (!Array.isArray(contexts)) {
-    return result;
-  }
-  for (const context of contexts) {
-    if (!context || typeof context !== "object") {
-      continue;
-    }
-    const row = context as { id?: unknown; decisions?: unknown };
-    const id = typeof row.id === "string" ? row.id : "";
-    const decisions = row.decisions;
-    if (!id || !decisions || typeof decisions !== "object") {
-      continue;
-    }
-    const kept: ContextDecisions = {};
-    for (const [uri, decision] of Object.entries(decisions)) {
-      if (typeof decision === "string" && decision.length > 0) {
-        kept[uri] = decision;
-      }
-    }
-    if (Object.keys(kept).length > 0) {
-      result.set(id, kept);
-    }
-  }
-  return result;
-}
-
-function attachContextDecisions(
-  citations: ReadonlyArray<{ id?: unknown; source?: unknown }>,
-  decisions: Map<string, ContextDecisions>,
-): void {
-  if (decisions.size === 0) {
-    return;
-  }
-  for (const citation of citations) {
-    const id = typeof citation.id === "string" ? citation.id : "";
-    const kept = decisions.get(id);
-    if (!kept || !citation.source || typeof citation.source !== "object") {
-      continue;
-    }
-    (citation.source as { decisions?: ContextDecisions }).decisions = kept;
-  }
 }
 
 /**
@@ -1070,19 +1031,14 @@ export function registerEndpoints(): void {
     }
 
     try {
-      const wanted = new Set(Array.isArray(request.uris) ? request.uris : []);
       const inaccessible = await scanInaccessibleItems(contexts);
-      const crossLibrary = inaccessible.filter(
-        (info) =>
-          info.reason === "cross-library" &&
-          (wanted.size === 0 || wanted.has(info.uri)),
-      );
+      const crossLibrary = selectCrossLibraryItems(inaccessible, request.uris);
 
       // Only cross-library entries carry usable cached metadata; deleted and
       // unknown-group rows remain for the user to resolve in Zotero.
-      const imported = await importInaccessibleItems(crossLibrary);
+      const result = await importInaccessibleItems(crossLibrary);
       const rows: DocumentItemsImportResponseData["imported"] = Array.from(
-        imported,
+        result.imported,
         ([oldUri, item]) => ({
           oldUri,
           newUri: Zotero.URI.getItemURI(item),
@@ -1092,7 +1048,13 @@ export function registerEndpoints(): void {
         }),
       );
 
-      return json(200, responseOk<"document-items/import">({ imported: rows }));
+      return json(
+        200,
+        responseOk<"document-items/import">({
+          imported: rows,
+          failed: result.failed,
+        }),
+      );
     } catch (error) {
       log.error("document-items/import failed", error);
       return json(

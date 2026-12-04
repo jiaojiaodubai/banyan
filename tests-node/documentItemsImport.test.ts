@@ -1,0 +1,133 @@
+import { assert } from "chai";
+import {
+  importInaccessibleItems,
+  type InaccessibleItemInfo,
+} from "../src/modules/inaccessibleItems";
+
+type FakeItem = {
+  itemType: string;
+  fields: Record<string, string>;
+  setField: (field: string, value: string) => void;
+  setCreator: () => void;
+  addTag: () => void;
+  saveTx: () => Promise<number>;
+  getField: (field: string) => string;
+};
+
+class FakeZoteroItem implements FakeItem {
+  static created: FakeZoteroItem[] = [];
+  static failSave = false;
+  itemType: string;
+  fields: Record<string, string> = {};
+  saved = false;
+
+  constructor(itemType: string) {
+    this.itemType = itemType;
+    FakeZoteroItem.created.push(this);
+  }
+
+  setField(field: string, value: string): void {
+    this.fields[field] = value;
+  }
+  setCreator(): void {}
+  addTag(): void {}
+  getField(field: string): string {
+    return this.fields[field] ?? "";
+  }
+  async saveTx(): Promise<number> {
+    if (FakeZoteroItem.failSave) {
+      throw new Error("save failed");
+    }
+    this.saved = true;
+    return FakeZoteroItem.created.length;
+  }
+}
+
+function cachedInfo(
+  uri: string,
+  item: Record<string, unknown>,
+): InaccessibleItemInfo {
+  return {
+    cite: { item, params: {} } as unknown as InaccessibleItemInfo["cite"],
+    contextId: "ctx",
+    reason: "cross-library",
+    uri,
+  };
+}
+
+describe("importInaccessibleItems", function () {
+  beforeEach(function () {
+    FakeZoteroItem.created = [];
+    FakeZoteroItem.failSave = false;
+    (globalThis as Record<string, unknown>).Zotero = {
+      Libraries: { userLibraryID: 1 },
+      Items: {
+        getAll: async () => [] as FakeZoteroItem[],
+      },
+      Item: FakeZoteroItem,
+    };
+  });
+
+  afterEach(function () {
+    delete (globalThis as Record<string, unknown>).Zotero;
+  });
+
+  it("reuses a library item with the same DOI instead of duplicating it", async function () {
+    const existing = {
+      getField: (field: string) => (field === "DOI" ? "10.1000/ABC" : ""),
+    };
+    (globalThis as Record<string, unknown>).Zotero = {
+      Libraries: { userLibraryID: 1 },
+      Items: { getAll: async () => [existing] },
+      Item: FakeZoteroItem,
+    };
+
+    const result = await importInaccessibleItems([
+      cachedInfo("old-uri", {
+        itemType: "journalArticle",
+        title: "Paper",
+        DOI: "10.1000/abc",
+      }),
+    ]);
+
+    assert.equal(
+      result.imported.get("old-uri"),
+      existing as unknown as Zotero.Item,
+    );
+    assert.lengthOf(FakeZoteroItem.created, 0);
+    assert.deepEqual(result.failed, []);
+  });
+
+  it("creates and saves a new item when no identifier matches", async function () {
+    const result = await importInaccessibleItems([
+      cachedInfo("old-uri", {
+        itemType: "book",
+        title: "A book",
+        date: "2020",
+        DOI: "10.1000/new",
+      }),
+    ]);
+
+    assert.lengthOf(FakeZoteroItem.created, 1);
+    assert.isTrue(FakeZoteroItem.created[0].saved);
+    assert.equal(
+      result.imported.get("old-uri"),
+      FakeZoteroItem.created[0] as unknown as Zotero.Item,
+    );
+    assert.deepEqual(result.failed, []);
+  });
+
+  it("returns per-item failures instead of swallowing them", async function () {
+    FakeZoteroItem.failSave = true;
+    const result = await importInaccessibleItems([
+      cachedInfo("old-uri", { itemType: "book", title: "Broken" }),
+    ]);
+
+    assert.equal(result.imported.size, 0);
+    assert.deepEqual(
+      result.failed.map((failure) => failure.uri),
+      ["old-uri"],
+    );
+    assert.match(result.failed[0].message, /save failed/);
+  });
+});

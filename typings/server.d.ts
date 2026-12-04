@@ -49,6 +49,17 @@ export type RouteTable = {
   };
 };
 
+/**
+ * Front-end decisions persisted in a citation source. `ignored` means the
+ * item should not be reported as inaccessible again for this document.
+ */
+export type RefreshDecisions = Record<string, string>;
+
+/** Citation context plus the front-end-owned decisions extension. */
+export type RefreshContextData = CitationContext & {
+  decisions?: RefreshDecisions;
+};
+
 export type HttpPath = keyof RouteTable;
 export type HelloResponse = string;
 
@@ -164,7 +175,10 @@ export type DocumentItemsResponseData = {
 export type DocumentItemsImportRequestData = {
   documentId: string;
   contexts: CitationContext[];
-  /** URIs to import; when omitted, every cross-library item is imported. */
+  /**
+   * URIs to import. Omit the field to import every cross-library item; an
+   * explicit empty array imports nothing.
+   */
   uris?: string[];
 };
 
@@ -176,14 +190,20 @@ export type ImportedDocumentItem = {
   libraryID: number;
 };
 
+export type DocumentItemsImportFailure = {
+  uri: string;
+  message: string;
+};
+
 export type DocumentItemsImportResponseData = {
   imported: ImportedDocumentItem[];
+  failed: DocumentItemsImportFailure[];
 };
 
 export type RefreshRequestData = {
   documentId: string;
   style: StyleBinding;
-  contexts: CitationContext[];
+  contexts: RefreshContextData[];
   /**
    * Re-resolve the contexts against the live library before the sandbox runs.
    * When enabled (the default), `citations[].source.cites[].item` in the
@@ -209,8 +229,8 @@ export type RefreshWarning = {
   code: "inaccessible-item";
   /** Banyan citation context id whose cite could not be resolved. */
   contextId: string;
-  /** Zotero item URI that could not be accessed, when it exists. */
-  uri?: string;
+  /** Zotero item URI that could not be accessed. Scan skips URI-less cites. */
+  uri: string;
   reason: "deleted" | "cross-library" | "unknown-group" | "invalid-uri";
 };
 
