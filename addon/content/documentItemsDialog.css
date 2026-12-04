@@ -25,15 +25,8 @@ body {
 }
 
 .description,
-.summary,
-.toggle {
-  margin-inline: 10px;
-}
-
-.description,
 .summary {
-  margin-top: 0;
-  margin-bottom: 0;
+  margin: 0 10px;
   opacity: 0.8;
 }
 
@@ -41,6 +34,7 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 /* Borderless native list: full window width, flush with the footer. */
@@ -106,39 +100,36 @@ body {
   -moz-user-select: none;
 }
 
-/* The table is flush with the footer; the action buttons and the primary
- * buttons share the footer row, like Zotero preference panes. */
-.document-items-footer {
-  flex-direction: row;
-  justify-content: space-between;
+/* Keep the bulk actions below the table, as in the native style-manager
+ * preference table; the footer is reserved for the dialog buttons. */
+.actions-row {
+  display: flex;
+  flex: 0 0 auto;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding-inline: 10px;
+  margin-top: 8px;
+  padding: 0 10px;
 }
 
-.bulk-actions,
-.primary-actions {
+.action-buttons {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.bulk-actions {
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.bulk-actions button {
-  min-width: auto;
-}
-
-.primary-actions {
-  flex: 0 0 auto;
-  gap: 8px;
   margin-inline-start: auto;
 }
 
+.action-buttons button {
+  min-width: auto;
+}
+
 .selection-count {
+  margin-inline-start: 4px;
   opacity: 0.8;
   white-space: nowrap;
+}
+
+/* Keep the footer button pair on the same horizontal edge as the content. */
+.dialog-footer {
+  padding-inline: 10px;
 }
