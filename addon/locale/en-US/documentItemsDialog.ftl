@@ -1,4 +1,5 @@
 document-items-dialog-title = Document Items
+document-items-dialog-description = These citations point to items Zotero cannot access now: deleted, in another library, in a group you cannot access, or with an invalid link. Import copies the embedded metadata to My Library and relinks the citation. Ignore skips the item in this document only; it does not delete it from your library.
 document-items-dialog-summary = { $total } inaccessible item(s), { $ignored } ignored
 document-items-dialog-empty = No inaccessible items.
 document-items-dialog-show-ignored = Show ignored

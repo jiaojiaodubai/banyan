@@ -1,4 +1,5 @@
 document-items-dialog-title = 文档条目检查
+document-items-dialog-description = 这些引注指向 Zotero 当前无法访问的条目：已删除、属于其他文库、无群组权限或链接无效。导入会把条目复制到“我的文库”并重链引注；忽略只在本文件中跳过该条目，不会删除文库条目。
 document-items-dialog-summary = 不可访问条目 { $total } 个，已忽略 { $ignored } 个
 document-items-dialog-empty = 没有不可访问条目。
 document-items-dialog-show-ignored = 显示已忽略

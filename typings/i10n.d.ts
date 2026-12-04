@@ -62,6 +62,7 @@ export type FluentMessageId =
   | 'document-items-dialog-col-reason'
   | 'document-items-dialog-col-status'
   | 'document-items-dialog-col-title'
+  | 'document-items-dialog-description'
   | 'document-items-dialog-empty'
   | 'document-items-dialog-ignore'
   | 'document-items-dialog-import'

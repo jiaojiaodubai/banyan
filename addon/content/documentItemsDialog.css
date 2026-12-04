@@ -24,6 +24,11 @@ body {
   overflow: hidden;
 }
 
+.description {
+  margin: 0;
+  opacity: 0.8;
+}
+
 .summary {
   margin: 0;
   opacity: 0.8;
@@ -40,7 +45,8 @@ body {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  min-height: 28px;
+  margin: 0;
+  padding: 0;
 }
 
 .toolbar button {
@@ -87,6 +93,29 @@ body {
 
 #items-tree .cell-icon {
   margin-inline-end: 4px;
+}
+
+/* Match bibliographyDialog's row striping and focus-independent selection. */
+#items-tree .virtualized-table .row.odd:not(.selected) {
+  background: var(--material-stripe);
+}
+
+#items-tree .virtualized-table .row.even:not(.selected) {
+  background: var(--material-background);
+}
+
+#items-tree .virtualized-table:not(:focus-within) .row.selected {
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+#items-tree .virtualized-table {
+  -moz-user-select: none;
+}
+
+/* The content and the button row should share the same left/right edge. */
+.dialog-footer {
+  padding-inline: 10px;
 }
 
 /* Custom columns are not flex rows by default; make their cells fill the
