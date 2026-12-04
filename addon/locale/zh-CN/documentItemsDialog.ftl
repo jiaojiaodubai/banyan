@@ -8,8 +8,6 @@ document-items-dialog-import = 导入到我的文库
 document-items-dialog-ignore = 忽略
 document-items-dialog-unignore = 取消忽略
 document-items-dialog-clear = 清除待处理
-document-items-dialog-select-all = 全选
-document-items-dialog-select-none = 取消全选
 document-items-dialog-selected = 已选 { $count } 项
 document-items-dialog-apply = 应用并关闭
 document-items-dialog-cancel = 取消
@@ -25,3 +23,4 @@ document-items-dialog-reason-cross-library = 其他文库
 document-items-dialog-reason-unknown-group = 无群组权限
 document-items-dialog-reason-invalid-uri = 链接无效
 document-items-dialog-load-failed = 读取文档条目失败。
+

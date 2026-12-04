@@ -44,13 +44,13 @@
         <span data-l10n-id="document-items-dialog-show-ignored"></span>
       </label>
 
-      <div class="toolbar">
-        <button
-          id="select-all"
-          type="button"
-          data-l10n-id="document-items-dialog-select-all"
-        ></button>
-        <span class="separator"></span>
+      <div class="virtualized-table-container">
+        <div id="items-tree"></div>
+      </div>
+    </main>
+
+    <footer class="dialog-footer document-items-footer">
+      <div class="bulk-actions">
         <button
           id="import-selected"
           type="button"
@@ -73,24 +73,19 @@
         ></button>
         <span id="selection-count" class="selection-count"></span>
       </div>
-
-      <div class="virtualized-table-container">
-        <div id="items-tree"></div>
+      <div class="primary-actions">
+        <button
+          id="cancel"
+          type="button"
+          data-l10n-id="document-items-dialog-cancel"
+        ></button>
+        <button
+          id="apply"
+          type="button"
+          class="default"
+          data-l10n-id="document-items-dialog-apply"
+        ></button>
       </div>
-    </main>
-
-    <footer class="dialog-footer">
-      <button
-        id="cancel"
-        type="button"
-        data-l10n-id="document-items-dialog-cancel"
-      ></button>
-      <button
-        id="apply"
-        type="button"
-        class="default"
-        data-l10n-id="document-items-dialog-apply"
-      ></button>
     </footer>
   </body>
 </html>

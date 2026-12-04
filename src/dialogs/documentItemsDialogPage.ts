@@ -106,15 +106,6 @@ function updateToolbar(): void {
   if (clearButton) {
     clearButton.disabled = !selectedRows().some((row) => pending.has(row.uri));
   }
-  const selectAllButton =
-    document.querySelector<HTMLButtonElement>("#select-all");
-  if (selectAllButton) {
-    selectAllButton.disabled = rows.length === 0;
-    selectAllButton.textContent =
-      rows.length > 0 && selectedItems.size === rows.length
-        ? t("document-items-dialog-select-none")
-        : t("document-items-dialog-select-all");
-  }
 }
 
 function renderSummary(): void {
@@ -279,7 +270,7 @@ function getExtraField(item: Zotero.Item, key: string): string | undefined {
   }
   if (key === "banyanStatus") {
     const kind = pending.get(row.uri);
-    return kind ? pendingLabel(kind) : "—";
+    return kind ? pendingLabel(kind) : "";
   }
   return undefined;
 }
@@ -419,18 +410,6 @@ async function init(): Promise<void> {
     void reload(Boolean(showIgnored.checked));
   });
 
-  document.querySelector("#select-all")?.addEventListener("click", () => {
-    const selection = itemsView?.selection as
-      { clearSelection: () => void; selectAll: () => void } | undefined;
-    if (!selection) {
-      return;
-    }
-    if (selectedItems.size === rows.length) {
-      selection.clearSelection();
-    } else {
-      selection.selectAll();
-    }
-  });
   document
     .querySelector("#import-selected")
     ?.addEventListener("click", () => setPending("import"));
@@ -443,6 +422,23 @@ async function init(): Promise<void> {
   document
     .querySelector("#clear-pending")
     ?.addEventListener("click", clearPending);
+
+  document.addEventListener("keydown", (event) => {
+    const keyEvent = event as KeyboardEvent;
+    const target = keyEvent.target as HTMLElement | null;
+    if (target?.closest("input, textarea, [contenteditable]")) {
+      return;
+    }
+    if (
+      (keyEvent.ctrlKey || keyEvent.metaKey) &&
+      keyEvent.key.toLowerCase() === "a"
+    ) {
+      keyEvent.preventDefault();
+      (
+        itemsView?.selection as { selectAll?: () => void } | undefined
+      )?.selectAll?.();
+    }
+  });
 
   document.querySelector("#apply")?.addEventListener("click", applyActions);
   document.querySelector("#cancel")?.addEventListener("click", () => {

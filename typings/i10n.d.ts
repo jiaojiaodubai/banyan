@@ -74,8 +74,6 @@ export type FluentMessageId =
   | 'document-items-dialog-reason-deleted'
   | 'document-items-dialog-reason-invalid-uri'
   | 'document-items-dialog-reason-unknown-group'
-  | 'document-items-dialog-select-all'
-  | 'document-items-dialog-select-none'
   | 'document-items-dialog-selected'
   | 'document-items-dialog-show-ignored'
   | 'document-items-dialog-summary'
