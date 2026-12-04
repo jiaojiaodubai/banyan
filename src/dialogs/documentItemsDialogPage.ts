@@ -11,6 +11,7 @@ const t = useL10n(["documentItemsDialog.ftl"]);
 
 type Row = InaccessibleItemInfo & { ignored: boolean };
 type PendingKind = "import" | "ignore" | "unignore";
+type ViewFilter = "all" | "hide-ignored" | "pending-only";
 type ItemTreeColumn = {
   dataKey: string;
   label?: string;
@@ -25,10 +26,12 @@ type ItemTreeColumn = {
 const TREE_ID = "banyan-document-items";
 
 let io = readDocumentItemsIO();
+let allRows: Row[] = [];
 let rows: Row[] = [];
 let rowByItem = new Map<Zotero.Item, Row>();
 let itemsView: _ZoteroTypes.CollectionViewItemTree | null = null;
 let selectedItems = new Set<Zotero.Item>();
+let viewFilter: ViewFilter = "hide-ignored";
 const pending = new Map<string, PendingKind>();
 let rowSerial = 0;
 let settled = false;
@@ -106,12 +109,12 @@ function renderSummary(): void {
     return;
   }
   summary.textContent =
-    rows.length === 0
+    allRows.length === 0
       ? t("document-items-dialog-empty")
       : t("document-items-dialog-summary", {
           args: {
-            total: rows.length,
-            ignored: rows.filter((row) => row.ignored).length,
+            total: allRows.length,
+            ignored: allRows.filter((row) => row.ignored).length,
             selected: selectedItems.size,
           },
         });
@@ -351,17 +354,35 @@ async function refreshItems(): Promise<void> {
   updateToolbar();
 }
 
-async function reload(includeIgnored: boolean): Promise<void> {
+function filterRows(): Row[] {
+  switch (viewFilter) {
+    case "all":
+      return allRows;
+    case "pending-only":
+      return allRows.filter((row) => pending.has(row.uri));
+    case "hide-ignored":
+    default:
+      return allRows.filter((row) => !row.ignored);
+  }
+}
+
+async function applyViewFilter(): Promise<void> {
+  rows = filterRows();
+  selectedItems = new Set();
+  rowByItem = new Map();
+  renderSummary();
+  await refreshItems();
+}
+
+async function loadRows(): Promise<void> {
   if (!io) {
     return;
   }
   try {
-    const result = await buildDocumentItemsRows(io.contexts, includeIgnored);
-    rows = result.rows;
+    const result = await buildDocumentItemsRows(io.contexts, true);
+    allRows = result.rows;
     pending.clear();
-    rowByItem = new Map();
-    renderSummary();
-    await refreshItems();
+    await applyViewFilter();
   } catch (error) {
     Zotero.logError(error as Error);
     const summary = document.querySelector<HTMLElement>("#summary");
@@ -398,9 +419,14 @@ async function init(): Promise<void> {
 
   await initTree();
 
-  const showIgnored = document.querySelector<HTMLInputElement>("#showIgnored");
-  showIgnored?.addEventListener("change", () => {
-    void reload(Boolean(showIgnored.checked));
+  const viewFilterSelect =
+    document.querySelector<HTMLSelectElement>("#view-filter");
+  if (viewFilterSelect) {
+    viewFilterSelect.value = viewFilter;
+  }
+  viewFilterSelect?.addEventListener("change", () => {
+    viewFilter = viewFilterSelect.value as ViewFilter;
+    void applyViewFilter();
   });
 
   document
@@ -444,7 +470,7 @@ async function init(): Promise<void> {
   });
 
   renderSummary();
-  await reload(false);
+  await loadRows();
 }
 
 window.addEventListener("load", () => {

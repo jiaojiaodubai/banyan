@@ -46,10 +46,27 @@
         </div>
 
         <div class="actions-row">
-          <label class="toggle">
-            <input id="showIgnored" type="checkbox" />
-            <span data-l10n-id="document-items-dialog-show-ignored"></span>
-          </label>
+          <div class="filter-group">
+            <label
+              for="view-filter"
+              class="visually-hidden"
+              data-l10n-id="document-items-dialog-view-label"
+            ></label>
+            <select id="view-filter">
+              <option
+                value="all"
+                data-l10n-id="document-items-dialog-filter-all"
+              ></option>
+              <option
+                value="hide-ignored"
+                data-l10n-id="document-items-dialog-filter-hide-ignored"
+              ></option>
+              <option
+                value="pending-only"
+                data-l10n-id="document-items-dialog-filter-pending-only"
+              ></option>
+            </select>
+          </div>
           <span id="selection-count" class="selection-count"></span>
           <div class="action-buttons">
             <button

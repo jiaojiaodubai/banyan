@@ -30,11 +30,52 @@ body {
   opacity: 0.8;
 }
 
-.toggle {
+.filter-group {
   display: flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+}
+
+.filter-group select {
+  appearance: none;
+  height: 28px;
+  min-width: 148px;
+  margin: 0;
+  padding-inline: 30px 26px;
+  border: var(--material-border);
+  border-radius: 5px;
+  background-color: var(--material-button);
+  background-image:
+    url("chrome://zotero/skin/16/universal/filter.svg"),
+    url("chrome://zotero/skin/8/universal/chevron-6.svg");
+  background-position:
+    8px center,
+    right 8px center;
+  background-repeat: no-repeat;
+  background-size:
+    16px 16px,
+    8px 8px;
+  -moz-context-properties: fill, fill-opacity;
+  fill: var(--fill-secondary);
+  color: inherit;
+  cursor: default;
+}
+
+.filter-group select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .table-block {
