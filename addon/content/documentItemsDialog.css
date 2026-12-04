@@ -37,7 +37,15 @@ body {
   white-space: nowrap;
 }
 
-/* Borderless native list: full window width, flush with the footer. */
+.table-block {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Borderless native list: full window width; the action row supplies the
+ * divider instead of wrapping the table in a card. */
 .virtualized-table-container {
   display: flex;
   flex: 1 1 auto;
@@ -108,8 +116,10 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 8px;
-  padding: 0 10px;
+  margin: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--fill-quinary);
+  background: var(--material-toolbar);
 }
 
 .action-buttons {
