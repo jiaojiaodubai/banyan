@@ -405,5 +405,4 @@ export type FluentMessageId =
   | 'styles-import-picker-filter-any'
   | 'styles-import-picker-filter-style'
   | 'styles-import-picker-title'
-  | 'styles-notfound-alert'
   | 'styles-overwrite-title';
