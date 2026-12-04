@@ -122,11 +122,14 @@ body {
   background: var(--material-toolbar);
 }
 
+/* Secondary actions size to their labels; only dialog command buttons keep
+ * the shared 6.3em footer minimum. All buttons keep the native Zotero height. */
 .action-buttons {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-inline-start: auto;
+  flex-wrap: nowrap;
 }
 
 .action-buttons button {
@@ -141,5 +144,5 @@ body {
 
 /* Keep the footer button pair on the same horizontal edge as the content. */
 .dialog-footer {
-  padding-inline: 10px;
+  padding-inline: 10px !important;
 }
