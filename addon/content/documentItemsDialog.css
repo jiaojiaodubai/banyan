@@ -2,8 +2,8 @@ html {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-width: 440px;
-  min-height: 260px;
+  min-width: 620px;
+  min-height: 360px;
 }
 
 body {
@@ -35,39 +35,35 @@ body {
   gap: 6px;
 }
 
-.items {
+.toolbar {
   display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
+  align-items: center;
   gap: 6px;
-  min-height: 0;
-  overflow-y: auto;
+  flex-wrap: wrap;
+  min-height: 28px;
 }
 
-.item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  padding: 8px 10px;
+.toolbar button {
+  margin: 0;
+}
+
+.toolbar .separator {
+  width: 1px;
+  height: 20px;
+  background: var(--fill-quarternary);
+  margin: 0 2px;
+}
+
+.selection-count {
+  margin-inline-start: auto;
+  opacity: 0.8;
+}
+
+.items-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--fill-quarternary);
   border-radius: 5px;
   background: var(--material-sidepane);
-}
-
-.item .title {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.item .meta {
-  grid-column: 1;
-  opacity: 0.8;
-  overflow-wrap: anywhere;
-}
-
-.item select {
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  align-self: center;
-  min-width: 150px;
 }
