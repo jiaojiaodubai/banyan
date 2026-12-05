@@ -6,16 +6,12 @@
  * table, the validators and the output normalizer live in `@banyan/core`.
  */
 import type {
-  CitationContext,
-  StyleOptionValues,
-} from "@banyan/core/types/style";
-import type { StyleHost } from "@banyan/core/host";
-import { assertHostCapabilities } from "@banyan/core/host";
-import type {
   StyleInstance,
   StyleMessage,
   StyleMessageDetail,
 } from "@banyan/core/messages";
+import type { StyleHost } from "@banyan/core/host";
+import { assertHostCapabilities } from "@banyan/core/host";
 import {
   createStyle as coreCreateStyle,
   type CreateStyleOptions,
@@ -23,7 +19,6 @@ import {
 import { zoteroCapabilities } from "./capabilities";
 import { geckoSandboxRuntime } from "./runtime";
 import { createLogger } from "../../utils/logger";
-import { getTopWindow } from "../../utils/window";
 
 const log = createLogger("sandbox");
 
@@ -50,54 +45,6 @@ export const zoteroStyleHost: StyleHost = {
   capabilities: zoteroCapabilities,
   assertReady: () => assertHostCapabilities(zoteroCapabilities),
 };
-
-/**
- * How this host surfaces a failed style run.
- *
- * The core reports failures as exceptions and findings as data, so this host
- * decides how to notify users. Only one case gets a dialog: `generate()`
- * returning something unusable. All other cases remain with the caller that
- * already handles them.
- */
-function reportGenerateFailure(error: unknown): void {
-  const record = error as {
-    code?: unknown;
-    sourcePath?: unknown;
-    message?: unknown;
-  } | null;
-  if (
-    record?.code !== "generate-output" ||
-    record?.sourcePath !== "generate()"
-  ) {
-    return;
-  }
-  const message =
-    typeof record.message === "string" && record.message
-      ? record.message
-      : String(error);
-  // Parent the dialog to the window on top: `generate()` may run from a modal
-  // dialog (create-output), and an alert owned by the main window underneath it
-  // blocks the thread without ever being shown.
-  (getTopWindow() ?? Zotero.getMainWindow()).alert(message);
-}
-
-/** Wrap the only generate entry point so a failure is reported the same way. */
-function withSandboxErrorReporting(style: StyleInstance): StyleInstance {
-  return {
-    ...style,
-    generate: async (
-      contexts: CitationContext[],
-      options?: StyleOptionValues,
-    ) => {
-      try {
-        return await style.generate(contexts, options);
-      } catch (error) {
-        reportGenerateFailure(error);
-        throw error;
-      }
-    },
-  };
-}
 
 /**
  * Identify the style and the declaration a finding belongs to. The core fills
@@ -187,10 +134,15 @@ export function logStyleMessage(message: StyleMessage, styleLabel = ""): void {
 }
 
 /**
- * Load a style and wrap its generate entry point with this host's failure
- * reporting. Every style the plugin loads reports its records to the Zotero log
- * unless the caller passes its own sink (the style editor preview does);
+ * Load a style. Every style the plugin loads reports its records to the Zotero
+ * log unless the caller passes its own sink (the style editor preview does);
  * `style.diagnostics` stays available for callers that want the findings.
+ *
+ * Failures are returned to the caller as structured errors. In particular, no
+ * dialog is shown here: `generate()` also runs inside `/banyan/refresh`, and a
+ * modal alert during that request would freeze the calling word processor.
+ * User-facing surfaces (`create-output`, the style editor) show their own
+ * message for failures they own.
  */
 export async function createStyle(
   code: string,
@@ -199,9 +151,8 @@ export async function createStyle(
   const messageSink =
     options.messageSink ??
     ((message: StyleMessage) => logStyleMessage(message));
-  const style = await coreCreateStyle(zoteroStyleHost, code, {
+  return coreCreateStyle(zoteroStyleHost, code, {
     ...options,
     messageSink,
   });
-  return withSandboxErrorReporting(style);
 }

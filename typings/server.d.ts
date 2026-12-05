@@ -133,10 +133,35 @@ export type RefreshRequestData = {
    */
   syncItems: boolean;
 };
+/**
+ * A non-fatal problem found while refreshing.
+ *
+ * Warnings never change the HTTP status and never require user input: the
+ * refresh still returns a complete `citations` + `bibliography` payload, and the
+ * front-end can decide how/when to surface the affected items (for example in a
+ * document-items review UI). `reason` mirrors `InaccessibleReason` in
+ * `src/utils/uri.ts`; it is repeated here so this contract file stays standalone.
+ *
+ * Old front-ends that do not know this field simply ignore it.
+ */
+export type RefreshWarning = {
+  code: "inaccessible-item";
+  /** Banyan citation context id whose cite could not be resolved. */
+  contextId: string;
+  /** Zotero item URI that could not be accessed, when it exists. */
+  uri?: string;
+  reason: "deleted" | "cross-library" | "unknown-group" | "invalid-uri";
+};
+
 export type RefreshResponseData = {
   // 与 sandbox 组装后的完整 citation 输出一致（包含 source）
   citations: IntextCitation[] | NoteCitation[];
   bibliography: BibliographyLine[];
+  /**
+   * Non-blocking refresh warnings. The payload is always complete; warnings
+   * only annotate items the front-end should offer to repair/import later.
+   */
+  warnings?: RefreshWarning[];
 };
 
 /* Convert */
@@ -176,6 +201,7 @@ export type ErrorCode =
   | "method_not_allowed"
   | "unsupported_media_type"
   | "invalid_params"
+  | "style_not_found"
   | `http_${number}`
   | "internal_error";
 

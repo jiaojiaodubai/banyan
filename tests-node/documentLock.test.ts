@@ -1,0 +1,68 @@
+import { assert } from "chai";
+
+import {
+  acquireDocumentLock,
+  tryAcquireDocumentLock,
+  tryAcquireStyleLock,
+} from "../src/modules/server/documentLock";
+
+describe("server document locks", function () {
+  // documentLock reads the watchdog pref when a lock starts; other suites
+  // install and remove their own Zotero stubs, so keep ours per test.
+  beforeEach(function () {
+    (globalThis as { Zotero?: unknown }).Zotero = {
+      Prefs: {
+        get: () => 300000,
+        set: () => undefined,
+      },
+    };
+  });
+
+  it("answers busy instead of queueing a second refresh", function () {
+    const first = tryAcquireDocumentLock("doc-busy");
+    assert.isNotNull(first);
+
+    assert.isNull(tryAcquireDocumentLock("doc-busy"));
+
+    first!.release();
+    const afterRelease = tryAcquireDocumentLock("doc-busy");
+    assert.isNotNull(afterRelease);
+    afterRelease!.release();
+  });
+
+  it("keeps document and style locks independent", function () {
+    const documentLock = tryAcquireDocumentLock("doc-a");
+    const styleLock = tryAcquireStyleLock("style-a");
+    assert.isNotNull(documentLock);
+    assert.isNotNull(styleLock);
+
+    // A different document may start even while style-a generates...
+    const otherDocument = tryAcquireDocumentLock("doc-b");
+    assert.isNotNull(otherDocument);
+    // ...but a second request for the same style must fail fast.
+    assert.isNull(tryAcquireStyleLock("style-a"));
+
+    otherDocument!.release();
+    styleLock!.release();
+    documentLock!.release();
+  });
+
+  it("still queues blocking acquisitions behind the holder", async function () {
+    const first = tryAcquireDocumentLock("doc-queue");
+    assert.isNotNull(first);
+
+    let released = false;
+    const queued = acquireDocumentLock("doc-queue").then((lock) => {
+      released = true;
+      return lock;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.isFalse(released, "queued acquisition must wait for the holder");
+
+    first!.release();
+    const second = await queued;
+    assert.isTrue(released);
+    second.release();
+  });
+});

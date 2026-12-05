@@ -157,10 +157,12 @@ export async function getStyle(
 
   const styleEntry = addon.data.styles.files.get(style.id);
   if (!styleEntry) {
-    Zotero.getMainWindow().alert(
-      t("styles-notfound-alert", { args: { title: style.title } }),
-    );
-    throw new Error(`Style with id ${style.id} not found`);
+    // No alert here: `getStyle()` is also called inside `/banyan/refresh`, and
+    // a modal dialog during that request would freeze the calling word
+    // processor. Callers that own a user-facing surface show their own error.
+    throw Object.assign(new Error(`Style with id ${style.id} not found`), {
+      code: "style-not-found" as const,
+    });
   }
 
   let code;
