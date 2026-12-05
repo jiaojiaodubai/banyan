@@ -1,4 +1,5 @@
 import type { Cite, CitationContext } from "@banyan/core/types/style";
+import type { RefreshWarning } from "../../typings/server";
 import { getZoteroItemUri, ZOTERO_ITEM_URI_KEY } from "./sandbox/items";
 import { useL10n } from "../utils/locale";
 import { checkURIAccessibility, type InaccessibleReason } from "../utils/uri";
@@ -52,6 +53,30 @@ export async function scanInaccessibleItems(
   }
 
   return inaccessibleItems;
+}
+
+/**
+ * Convert inaccessible-item findings into non-blocking refresh warnings.
+ *
+ * `/banyan/refresh` must never wait for user input: it always returns a
+ * complete `citations` + `bibliography` payload and annotates unresolved items
+ * here, so the front-end can offer repair/import later. `scanInaccessibleItems`
+ * already de-duplicates by URI, so this is one warning per distinct item.
+ */
+export function buildRefreshWarnings(
+  items: InaccessibleItemInfo[],
+): RefreshWarning[] {
+  return items.map((info) => {
+    const warning: RefreshWarning = {
+      code: "inaccessible-item",
+      contextId: info.contextId,
+      reason: info.reason,
+    };
+    if (info.uri) {
+      warning.uri = info.uri;
+    }
+    return warning;
+  });
 }
 
 /**

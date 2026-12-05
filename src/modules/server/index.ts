@@ -11,6 +11,7 @@ import type {
   HttpPath,
   ProgressRequestData,
   RefreshRequestData,
+  RefreshWarning,
   ResponsePayload,
   RouteTable,
   ShowInLibraryRequestData,
@@ -33,9 +34,8 @@ import {
 import { syncContextsWithLiveItems } from "../sandbox/items";
 import { getStyleFaultCode } from "../sandbox/faults";
 import {
+  buildRefreshWarnings,
   scanInaccessibleItems,
-  showInaccessibleItemsDialog,
-  importInaccessibleItems,
 } from "../inaccessibleItems";
 import { convertCitationFields } from "../converter";
 import type { CitationContext } from "@banyan/core/types/style";
@@ -45,8 +45,8 @@ import {
   restoreBanyanCORS as restoreBanyanCORSPatch,
 } from "./corsPatch";
 import {
-  acquireDocumentLock,
-  acquireStyleLock,
+  tryAcquireDocumentLock,
+  tryAcquireStyleLock,
   withDocumentLock,
   type LockHandle,
 } from "./documentLock";
@@ -407,11 +407,28 @@ function buildRefreshFailureResult(
 ): JsonEndpointResult<"refresh"> {
   const errorMessage = error instanceof Error ? error.message : String(error);
   const styleFaultCode = getStyleFaultCode(error);
+  const isStyleNotFound =
+    (error as { code?: unknown } | null)?.code === "style-not-found";
 
-  if (styleFaultCode) {
-    // Surface style-script failures to frontend as 4xx errors.
-    log.warn(`style script failure (${styleFaultCode})`, error);
-    return json(400, responseError<"refresh">("invalid_params", errorMessage));
+  if (styleFaultCode || isStyleNotFound) {
+    // Surface style-script/style-lookup failures to the frontend as 4xx
+    // errors. No alert: a dialog inside the request would freeze the calling
+    // word processor; the front-end decides how to present the failure.
+    // A missing style gets its own machine-readable code so the front-end does
+    // not have to match on the human-readable message.
+    log.warn(
+      styleFaultCode
+        ? `style script failure (${styleFaultCode})`
+        : "style not found",
+      error,
+    );
+    return json(
+      400,
+      responseError<"refresh">(
+        isStyleNotFound ? "style_not_found" : "invalid_params",
+        errorMessage,
+      ),
+    );
   }
 
   log.error(
@@ -617,39 +634,47 @@ function handleRefreshRequest(
 
   void (async () => {
     try {
-      documentLock = await acquireDocumentLock(documentId);
-      styleLock = await acquireStyleLock(refreshData.style.id);
+      // Fail fast instead of queueing behind a wedged refresh. The previous
+      // behavior parked the request on these locks, which kept the calling
+      // word processor frozen until the 300 s watchdog fired.
+      const busy = () =>
+        json(
+          409,
+          responseError<"refresh">(
+            "http_409",
+            "Another refresh is already running for this document or its style; retry when it finishes",
+          ),
+        );
+      documentLock = tryAcquireDocumentLock(documentId) ?? undefined;
+      if (!documentLock) {
+        finish(busy());
+        return;
+      }
+      styleLock = tryAcquireStyleLock(refreshData.style.id) ?? undefined;
+      if (!styleLock) {
+        finish(busy());
+        return;
+      }
 
       const style = await getStyle(refreshData.style);
       const shouldSyncItems = refreshData.syncItems !== false;
+      let warnings: RefreshWarning[] = [];
 
       if (shouldSyncItems) {
-        const inaccessibleItems = await scanInaccessibleItems(contexts);
-
-        let importedItemsMap = new Map<string, Zotero.Item>();
-        if (inaccessibleItems.length > 0) {
-          const userChoice =
-            await showInaccessibleItemsDialog(inaccessibleItems);
-
-          if (userChoice === "cancel") {
-            finish(
-              json(
-                400,
-                responseError<"refresh">(
-                  "cancelled",
-                  "Refresh cancelled by user due to inaccessible items",
-                ),
-              ),
-            );
-            return;
-          }
-
-          if (userChoice === "import") {
-            importedItemsMap = await importInaccessibleItems(inaccessibleItems);
-          }
+        // Never block the refresh on user input. Inaccessible items become
+        // non-fatal warnings; their cached cite data keeps rendering and the
+        // front-end offers repair/import from its own non-blocking UI.
+        try {
+          warnings = buildRefreshWarnings(
+            await scanInaccessibleItems(contexts),
+          );
+        } catch (error) {
+          log.warn(
+            "refresh: inaccessible-item scan failed; continuing without warnings",
+            error,
+          );
         }
-
-        contexts = await syncContextsWithLiveItems(contexts, importedItemsMap);
+        contexts = await syncContextsWithLiveItems(contexts);
       }
 
       const { citations, bibliography } = await style.generate(
@@ -680,7 +705,9 @@ function handleRefreshRequest(
       ).catch((error) => {
         log.error("citation column update failed", error);
       });
-      finish(json(200, responseOk<"refresh">({ citations, bibliography })));
+      finish(
+        json(200, responseOk<"refresh">({ citations, bibliography, warnings })),
+      );
     } catch (error) {
       finishWithError(error);
     }
