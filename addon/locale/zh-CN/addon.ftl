@@ -15,7 +15,6 @@ styles-delete-confirm = { $count ->
     [one] 将删除“{ $title }”样式，是否继续？
    *[other] 将删除包括“{ $title }”在内的{ $count }个样式，是否继续？
 }
-styles-notfound-alert = 未找到样式“{ $title }”。请确保样式已正确安装。
 
 inaccessible-items-title = 检测到不可访问的条目
 inaccessible-items-intro = 此文档中有一些条目不可访问：

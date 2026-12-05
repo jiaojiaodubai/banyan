@@ -15,7 +15,6 @@ styles-delete-confirm = { $count ->
 }
 styles-id-overwrite-confirm = The ID of the style "{ $aTitle }" conflicts with the existing style "{ $bTitle }". Overwrite?
 styles-filename-overwrite-confirm = File "{ $filename }" exists. Overwrite?
-styles-notfound-alert = Style "{ $title }" not found. Please ensure the style is properly installed.
 
 inaccessible-items-title = Inaccessible Items Detected
 inaccessible-items-intro = Some items in this document are not accessible:

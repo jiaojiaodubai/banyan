@@ -39,67 +39,101 @@ function getLockWatchdogTimeout(): number {
     : FALLBACK_LOCK_WATCHDOG_TIMEOUT_MS;
 }
 
+/**
+ * One lock slot in a queue map.
+ *
+ * The entry is appended to the map immediately (so later callers see the slot
+ * as taken), but the watchdog only starts once the operation actually owns the
+ * lock. `start()` is idempotent so the queued and non-blocking paths share it.
+ */
+function createLockSlot(
+  locks: Map<string, Promise<void>>,
+  key: string,
+  kind: "document" | "style",
+) {
+  let resolveLock!: () => void;
+  const currentLock = new Promise<void>((resolve) => {
+    resolveLock = resolve;
+  });
+  locks.set(key, currentLock);
+
+  let released = false;
+  let forceReleased = false;
+  let watchdogId: ReturnType<typeof setTimeout> | null = null;
+
+  const release = () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    if (watchdogId !== null) {
+      clearTimeout(watchdogId);
+      watchdogId = null;
+    }
+    resolveLock();
+
+    if (locks.get(key) === currentLock) {
+      locks.delete(key);
+    }
+  };
+
+  const start = (): LockHandle => {
+    // Force-release a wedged operation so queued requests can proceed. The
+    // hung operation's own release stays a no-op, because releasing is
+    // idempotent; `forceReleased` warns it not to write back once a later
+    // request may have taken the lock.
+    const timeout = getLockWatchdogTimeout();
+    watchdogId = setTimeout(() => {
+      forceReleased = true;
+      log.error(
+        `${kind} lock for "${key}" was held for ${timeout}ms; force-released to unblock queued requests`,
+      );
+      release();
+    }, timeout);
+
+    return {
+      release,
+      get forceReleased() {
+        return forceReleased;
+      },
+    };
+  };
+
+  return { currentLock, start };
+}
+
 function createQueuedLock(
   locks: Map<string, Promise<void>>,
   key: string,
   kind: "document" | "style",
 ): Promise<LockHandle> {
   const previousLock = locks.get(key);
-
-  let resolveLock!: () => void;
-  const currentLock = new Promise<void>((resolve) => {
-    resolveLock = resolve;
-  });
-
-  // Append this request to the tail immediately so later callers queue after it,
-  // not after the previous tail.
-  locks.set(key, currentLock);
+  const slot = createLockSlot(locks, key, kind);
 
   return (previousLock ?? Promise.resolve())
     .catch(() => {
       // Ignore errors from previous operations; the next request may proceed.
     })
-    .then(() => {
-      let released = false;
-      let forceReleased = false;
-      let watchdogId: ReturnType<typeof setTimeout> | null = null;
+    .then(() => slot.start());
+}
 
-      const release = () => {
-        if (released) {
-          return;
-        }
-        released = true;
-        if (watchdogId !== null) {
-          clearTimeout(watchdogId);
-          watchdogId = null;
-        }
-        resolveLock();
-
-        if (locks.get(key) === currentLock) {
-          locks.delete(key);
-        }
-      };
-
-      // Force-release a wedged operation so queued requests can proceed. The
-      // hung operation's own release stays a no-op, because releasing is
-      // idempotent; `forceReleased` warns it not to write back once a later
-      // request may have taken the lock.
-      const timeout = getLockWatchdogTimeout();
-      watchdogId = setTimeout(() => {
-        forceReleased = true;
-        log.error(
-          `${kind} lock for "${key}" was held for ${timeout}ms; force-released to unblock queued requests`,
-        );
-        release();
-      }, timeout);
-
-      return {
-        release,
-        get forceReleased() {
-          return forceReleased;
-        },
-      };
-    });
+/**
+ * Try to take a lock without queueing.
+ *
+ * Returns `null` when another operation already owns this document/style. The
+ * refresh handler uses this to answer 409 immediately instead of parking the
+ * request behind a wedged generation (which would keep the word processor
+ * frozen for the lock watchdog timeout).
+ */
+function tryAcquireLock(
+  locks: Map<string, Promise<void>>,
+  key: string,
+  kind: "document" | "style",
+): LockHandle | null {
+  if (locks.has(key)) {
+    return null;
+  }
+  return createLockSlot(locks, key, kind).start();
 }
 
 /**
@@ -125,4 +159,14 @@ export async function withDocumentLock<T>(
 
 export function acquireStyleLock(styleId: string): Promise<LockHandle> {
   return createQueuedLock(styleLocks, styleId, "style");
+}
+
+/** Non-blocking document lock: null when the document is already refreshing. */
+export function tryAcquireDocumentLock(documentId: string): LockHandle | null {
+  return tryAcquireLock(documentLocks, documentId, "document");
+}
+
+/** Non-blocking style lock: null when the style is already generating. */
+export function tryAcquireStyleLock(styleId: string): LockHandle | null {
+  return tryAcquireLock(styleLocks, styleId, "style");
 }
