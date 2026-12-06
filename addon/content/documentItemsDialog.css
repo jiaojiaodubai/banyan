@@ -1,0 +1,140 @@
+html {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 640px;
+  min-height: 380px;
+}
+
+body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+
+.dialog-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px 0 0;
+  overflow: hidden;
+}
+
+.description,
+.summary,
+.import-note {
+  margin: 0 10px;
+  opacity: 0.8;
+}
+
+.import-note:empty {
+  display: none;
+}
+
+.table-block {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Borderless native list: full window width; the action row supplies the
+ * divider instead of wrapping the table in a card. */
+.virtualized-table-container {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+#items-tree {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+}
+
+#items-tree .virtualized-table .cell {
+  padding-inline: 8px;
+}
+
+#items-tree .virtualized-table .cell:first-child {
+  padding-inline-start: 0;
+}
+
+#items-tree .cell-icon {
+  margin-inline-end: 4px;
+}
+
+#items-tree .virtualized-table .cell.banyanReason,
+#items-tree .virtualized-table .cell.banyanStatus {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+#items-tree .virtualized-table .cell.banyanReason .label,
+#items-tree .virtualized-table .cell.banyanStatus .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Match bibliographyDialog's row striping and focus-independent selection. */
+#items-tree .virtualized-table .row.odd:not(.selected) {
+  background: var(--material-stripe);
+}
+
+#items-tree .virtualized-table .row.even:not(.selected) {
+  background: var(--material-background);
+}
+
+#items-tree .virtualized-table:not(:focus-within) .row.selected {
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+#items-tree .virtualized-table {
+  -moz-user-select: none;
+}
+
+/* Keep the bulk actions below the table, as in the native style-manager
+ * preference table; the footer is reserved for the dialog buttons. */
+.actions-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--fill-quinary);
+  background: transparent;
+}
+
+/* Secondary actions size to their labels; only dialog command buttons keep
+ * the shared 6.3em footer minimum. All buttons keep the native Zotero height. */
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  flex-wrap: nowrap;
+}
+
+.action-buttons button {
+  min-width: auto;
+}
+
+/* Keep the footer button pair on the same horizontal edge as the content. */
+.dialog-footer {
+  padding-inline: 10px !important;
+}

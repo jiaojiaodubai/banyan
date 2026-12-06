@@ -39,6 +39,31 @@ export type RouteTable = {
     req: ProgressRequestData;
     res: ProgressResponseData;
   };
+  "document-items": {
+    req: DocumentItemsRequestData;
+    res: DocumentItemsResponseData;
+  };
+  "document-items/import": {
+    req: DocumentItemsImportRequestData;
+    res: DocumentItemsImportResponseData;
+  };
+
+  "document-items/repair": {
+    req: DocumentItemsRepairRequestData;
+    res: DocumentItemsRepairResponseData;
+  };
+};
+
+/**
+ * Front-end decisions persisted in a citation source. `ignored` is a legacy
+ * value; `document-only` keeps the item's saved information in the document.
+ * Both are treated as resolved and are not reported again.
+ */
+export type RefreshDecisions = Record<string, string>;
+
+/** Citation context plus the front-end-owned decisions extension. */
+export type RefreshContextData = CitationContext & {
+  decisions?: RefreshDecisions;
 };
 
 export type HttpPath = keyof RouteTable;
@@ -119,10 +144,87 @@ export type BibliographyRequestData = BibliographyLineAndSource & {
 export type BibliographyResponseData = BibliographyLineAndSource | null;
 
 /* Refresh */
+/**
+ * Read-only document item inspection (`POST /banyan/document-items`).
+ *
+ * The front-end sends the same citation contexts it would send to refresh;
+ * the backend only scans item identities and reports inaccessible items. It
+ * does not take a document/style lock and never runs a style script.
+ */
+export type DocumentItemsRequestData = {
+  documentId: string;
+  contexts: RefreshContextData[];
+};
+
+/** One distinct inaccessible item found in a document. */
+export type DocumentItemInfo = {
+  uri: string;
+  reason: "deleted" | "cross-library" | "unknown-group" | "invalid-uri";
+  /** Cached title for display, when the context has one. */
+  title?: string;
+  /** Cached item type for display, when the context has one. */
+  itemType?: string;
+};
+
+export type DocumentItemsResponseData = {
+  items: DocumentItemInfo[];
+};
+
+/**
+ * Import cross-library items into the current library
+ * (`POST /banyan/document-items/import`).
+ *
+ * Items are cloned from their cached metadata; the response maps each old URI
+ * to the newly created item so the front-end can rewrite field data before
+ * refreshing.
+ */
+export type DocumentItemsImportRequestData = {
+  documentId: string;
+  contexts: RefreshContextData[];
+  /**
+   * URIs to import. Omit the field to import every importable item; an
+   * explicit empty array imports nothing.
+   */
+  uris?: string[];
+};
+
+export type ImportedDocumentItem = {
+  oldUri: string;
+  newUri: string;
+  itemId: number;
+  key: string;
+  libraryID: number;
+  /** True when the original trashed item was restored instead of cloned. */
+  restored?: boolean;
+};
+
+export type DocumentItemsImportFailure = {
+  uri: string;
+  message: string;
+};
+
+export type DocumentItemsImportResponseData = {
+  imported: ImportedDocumentItem[];
+  failed: DocumentItemsImportFailure[];
+};
+
+/** Actions returned by the plugin-owned document-items dialog (mode B). */
+export type DocumentItemsRepairAction =
+  { kind: "import"; uris: string[] } | { kind: "document-only"; uri: string };
+
+export type DocumentItemsRepairRequestData = {
+  documentId: string;
+  contexts: RefreshContextData[];
+};
+
+export type DocumentItemsRepairResponseData = {
+  actions: DocumentItemsRepairAction[];
+};
+
 export type RefreshRequestData = {
   documentId: string;
   style: StyleBinding;
-  contexts: CitationContext[];
+  contexts: RefreshContextData[];
   /**
    * Re-resolve the contexts against the live library before the sandbox runs.
    * When enabled (the default), `citations[].source.cites[].item` in the
@@ -148,8 +250,8 @@ export type RefreshWarning = {
   code: "inaccessible-item";
   /** Banyan citation context id whose cite could not be resolved. */
   contextId: string;
-  /** Zotero item URI that could not be accessed, when it exists. */
-  uri?: string;
+  /** Zotero item URI that could not be accessed. Scan skips URI-less cites. */
+  uri: string;
   reason: "deleted" | "cross-library" | "unknown-group" | "invalid-uri";
 };
 

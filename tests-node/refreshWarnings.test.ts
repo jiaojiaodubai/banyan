@@ -24,7 +24,7 @@ describe("refresh warnings", function () {
       itemInfo("deleted", "http://zotero.org/users/1/items/AAAA"),
       itemInfo("cross-library", "http://zotero.org/users/2/items/BBBB"),
       itemInfo("unknown-group", "http://zotero.org/groups/3/items/CCCC"),
-      itemInfo("invalid-uri", ""),
+      itemInfo("invalid-uri", "not-a-zotero-uri"),
     ]);
 
     assert.lengthOf(warnings, 4);
@@ -38,16 +38,16 @@ describe("refresh warnings", function () {
     );
   });
 
-  it("keeps the context id and only attaches a URI when one exists", function () {
-    const [withUri, withoutUri] = buildRefreshWarnings([
+  it("keeps the context id and URI for every warning", function () {
+    const [deleted, invalid] = buildRefreshWarnings([
       itemInfo("deleted", "http://zotero.org/users/1/items/AAAA", "ctx-a"),
-      itemInfo("invalid-uri", "", "ctx-b"),
+      itemInfo("invalid-uri", "not-a-zotero-uri", "ctx-b"),
     ]);
 
-    assert.equal(withUri.contextId, "ctx-a");
-    assert.equal(withUri.uri, "http://zotero.org/users/1/items/AAAA");
-    assert.equal(withoutUri.contextId, "ctx-b");
-    assert.notProperty(withoutUri, "uri");
+    assert.equal(deleted.contextId, "ctx-a");
+    assert.equal(deleted.uri, "http://zotero.org/users/1/items/AAAA");
+    assert.equal(invalid.contextId, "ctx-b");
+    assert.equal(invalid.uri, "not-a-zotero-uri");
   });
 
   it("is empty when every cited item is accessible", function () {

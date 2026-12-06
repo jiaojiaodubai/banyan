@@ -170,3 +170,52 @@ export function tryAcquireDocumentLock(documentId: string): LockHandle | null {
 export function tryAcquireStyleLock(styleId: string): LockHandle | null {
   return tryAcquireLock(styleLocks, styleId, "style");
 }
+
+const BUSY_WAIT_POLL_MS = 50;
+
+function remainingMs(deadline: number): number {
+  return Math.max(0, deadline - Date.now());
+}
+
+async function acquireWithin(
+  tryAcquire: () => LockHandle | null,
+  timeoutMs: number,
+): Promise<LockHandle | null> {
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  for (;;) {
+    const lock = tryAcquire();
+    if (lock) {
+      return lock;
+    }
+    const remaining = remainingMs(deadline);
+    if (remaining <= 0) {
+      return null;
+    }
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(BUSY_WAIT_POLL_MS, remaining)),
+    );
+  }
+}
+
+/**
+ * Wait for a document lock up to `timeoutMs`, then report busy.
+ *
+ * Refresh uses a short bounded wait instead of an immediate 409 so that a
+ * normal overlapping action from an asynchronous host (for example WPS
+ * inserting a bibliography while a refresh is finishing) can still complete.
+ * The wait stays far below the 300 s watchdog and the official 15 s prompt.
+ */
+export function acquireDocumentLockWithin(
+  documentId: string,
+  timeoutMs: number,
+): Promise<LockHandle | null> {
+  return acquireWithin(() => tryAcquireDocumentLock(documentId), timeoutMs);
+}
+
+/** Bounded style-lock acquisition; see acquireDocumentLockWithin. */
+export function acquireStyleLockWithin(
+  styleId: string,
+  timeoutMs: number,
+): Promise<LockHandle | null> {
+  return acquireWithin(() => tryAcquireStyleLock(styleId), timeoutMs);
+}

@@ -80,6 +80,10 @@ export default defineConfig({
             in: "src/dialogs/itemFieldValidatorDialog.ts",
             out: "itemFieldValidatorDialog",
           },
+          {
+            in: "src/dialogs/documentItemsDialogPage.ts",
+            out: "documentItemsDialogPage",
+          },
         ],
         define: {
           __env__: JSON.stringify(runtimeEnvironment),
