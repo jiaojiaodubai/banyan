@@ -182,6 +182,8 @@ export type URIAccessibility = {
   accessible: boolean;
   reason?: InaccessibleReason;
   parsed?: ParsedItemURI;
+  /** Present when the URI resolved to a trashed item that can be restored. */
+  itemId?: number;
 };
 
 /**
@@ -222,7 +224,12 @@ export async function checkURIAccessibility(
   // The URI resolves to a trashed item, so it does belong to a reachable
   // library and the item itself is what's missing.
   if (item) {
-    return { accessible: false, reason: "deleted", parsed };
+    return {
+      accessible: false,
+      reason: "deleted",
+      parsed,
+      itemId: item.id,
+    };
   }
 
   // Check if it's a cross-library reference
