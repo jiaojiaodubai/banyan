@@ -67,6 +67,7 @@ function installZoteroStub(state: StubState): void {
 
   (globalThis as Record<string, unknown>).ztoolkit = { logError: () => {} };
   (globalThis as Record<string, unknown>).Zotero = {
+    Libraries: { userLibraryID: 1 },
     ItemFields: {
       getID: () => false,
       getBaseIDFromTypeAndField: () => false,
@@ -101,6 +102,14 @@ function installZoteroStub(state: StubState): void {
         ),
     },
     Items: {
+      get: (id: number) => {
+        for (const item of state.items.values()) {
+          if (item.id === id) {
+            return createLiveItem(item);
+          }
+        }
+        return false;
+      },
       getAsync: async (id: number) => {
         for (const item of state.items.values()) {
           if (item.id === id) {
