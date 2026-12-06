@@ -5,6 +5,35 @@ Maintained by `pnpm changelog` (changelogen). Before a release, edit the
 top section as needed; `pnpm release` will then cut the version.
 -->
 
+## v0.6.0-beta.2 (2026-12-06)
+
+[compare changes](https://github.com/jiaojiaodubai/banyan/compare/v0.6.0-beta.1...v0.6.0-beta.2)
+
+### 🚀 Enhancements
+
+- **document items:** Add a Zotero-side repair dialog opened from Word. The
+  native item list defaults every inaccessible item to "keep in the document",
+  applies decisions immediately, and merges restore/clone behind one "add to My
+  Library" action. The dialog has a 30-minute wait budget and cleans up its
+  surrogate item tree on close.
+- **refresh:** Make refresh non-blocking: inaccessible items become warnings,
+  document/style locks use a bounded wait and answer 409 when busy, and Word
+  aggregates failures into one action-level dialog.
+
+### 🩹 Fixes
+
+- **document items:** Restore only trashed items in My Library, clone other
+  inaccessible items from the document snapshot, skip field rewrites when a
+  restore keeps the URI, and treat legacy ignored decisions as resolved.
+- **transport:** Retry only connection-class failures; preserve the first
+  transport error and response body.
+
+### 🔧 Compatibility
+
+- Support Zotero 8–11 and raise `strict_max_version` to `11.0.*`.
+- Update the Zotero API compatibility audit against the current 11 beta
+  (`c4077a9e`).
+
 ## v0.6.0-beta.1 (2026-11-30)
 
 [compare changes](https://github.com/jiaojiaodubai/banyan/compare/v0.5.0...v0.6.0-beta.1)
