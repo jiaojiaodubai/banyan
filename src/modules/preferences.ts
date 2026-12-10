@@ -18,7 +18,6 @@ import {
   ITEM_MENU_STYLE_PREF,
   getItemMenuSourceSelection,
 } from "./itemMenu";
-import { VirtualizedTableHelper } from "zotero-plugin-toolkit";
 import type { StyleFile } from "../../typings/styleIndex";
 import { isWindowAlive } from "../utils/window";
 import {
@@ -37,14 +36,8 @@ type PrefStyleRow = {
   updated: string;
 };
 
-type PreferenceTableHelper = {
-  treeInstance: {
-    selection: {
-      isSelected: (index: number) => boolean;
-    };
-    invalidate: () => void;
-  };
-};
+/** The preferences pane's module state, non-optional once the pane is open. */
+type PrefsData = NonNullable<typeof addon.data.prefs>;
 
 const t = useL10n(["preferences.ftl"]);
 const CITATION_DIALOG_INITIAL_COLLECTION_MODE_PREF =
@@ -200,6 +193,22 @@ export function registerPrefs() {
 }
 
 export async function onPrefsWindowLoad(_window: Window) {
+  // The pane's DOM and the style table's React root are owned by the
+  // preferences window. Drop the module reference when that window closes so
+  // the whole pane (and the table's fiber tree) becomes collectable, and so a
+  // late style-index change cannot act on a dead window.
+  if (addon.data.prefs?.window !== _window) {
+    _window.addEventListener(
+      "unload",
+      () => {
+        if (addon.data.prefs?.window === _window) {
+          addon.data.prefs = undefined;
+        }
+      },
+      { once: true },
+    );
+  }
+
   if (!addon.data.prefs) {
     addon.data.prefs = {
       window: _window,
@@ -230,109 +239,200 @@ export async function onPrefsWindowLoad(_window: Window) {
       });
     }
   } else {
+    // A helper reused across pane loads would be rendered into the previous
+    // pane's document, leaving the new pane's container empty. A helper is
+    // bound to the window it was constructed with, so a different window means
+    // the old one has to go.
+    if (addon.data.prefs.window !== _window) {
+      addon.data.prefs.tableHelper = null;
+    }
     addon.data.prefs.window = _window;
   }
   bindCitationDialogInitialCollectionMode();
   updateItemMenuStyleOptions();
   bindExtraValueColumnKey();
   await updatePrefsUI();
+  // Bound once per pane load with plain `onclick` assignments: a later table
+  // rebuild must not stack another handler on the static buttons.
+  bindStyleButtons();
   bindPrefEvents();
   bindIntegrationButtons();
 }
 
-async function updatePrefsUI() {
-  return new Promise<void>((resolve) => {
-    if (addon.data.prefs?.window == undefined) return;
-    // Build rows from indexed styles metadata
-    const rows = Array.from(addon.data.styles.files.values()).map(
-      (m: StyleFile) => ({
-        id: m.id,
-        name: m.title,
-        updated: formatStyleUpdatedDate(m.updated),
-      }),
-    );
-    addon.data.prefs.rows = rows as PrefStyleRow[];
+/** The slice of the table's selection the pane reads and restores. */
+type PrefTableSelection = {
+  isSelected?: (index: number) => boolean;
+  toggleSelect?: (index: number) => void;
+  clearSelection?: () => void;
+};
 
-    const tableHelper = new ztoolkit.VirtualizedTable(addon.data.prefs?.window)
-      .setContainerId(`${config.addonRef}-table-container`)
-      .setProp({
-        id: `${config.addonRef}-prefs-table`,
-        // `setLocale` mutates Zotero.Intl.strings; set column locales directly.
-        columns: addon.data.prefs?.columns,
-        showHeader: true,
-        multiSelect: true,
-        staticColumns: true,
-        disableFontSizeScaling: true,
-      })
-      .setProp("getRowCount", () => addon.data.prefs?.rows.length || 0)
-      .setProp("getRowData", (index) => {
-        const r = addon.data.prefs?.rows[index];
-        return r
-          ? { name: r.name, updated: r.updated }
-          : { name: "no data", updated: "" };
-      })
-      // Returning false prevents the table's default key handling.
-      .setProp("onKeyDown", (event: KeyboardEvent) => {
-        if (
-          event.key == "Delete" ||
-          (Zotero.isMac && event.key == "Backspace")
-        ) {
-          void removeSelectedStyles(tableHelper);
-          return false;
-        }
-        return true;
-      })
-      // Row text used by type-ahead.
-      .setProp(
-        "getRowString",
-        (index) => addon.data.prefs?.rows[index].name || "",
-      )
-      // Render the table.
-      .render(-1, () => {
-        // Zotero's own preferences table also invalidates after layout;
-        // without the delay the first render can stay partially blank.
-        setTimeout(() => {
-          tableHelper.treeInstance?.invalidate();
-        });
-        resolve();
-      });
-    addon.data.prefs.tableHelper = tableHelper;
-    bindStyleButtons(tableHelper);
+function getPrefTableSelection(prefs: PrefsData): PrefTableSelection | null {
+  return (
+    (prefs.tableHelper?.treeInstance as { selection?: PrefTableSelection })
+      ?.selection ?? null
+  );
+}
+
+/** Style ids the user has selected, read before the rows are replaced. */
+function readSelectedStyleIds(prefs: PrefsData): string[] {
+  const selection = getPrefTableSelection(prefs);
+  if (!selection?.isSelected) return [];
+  const ids: string[] = [];
+  (prefs.rows as PrefStyleRow[]).forEach((row, index) => {
+    if (selection.isSelected?.(index)) {
+      ids.push(row.id);
+    }
+  });
+  return ids;
+}
+
+/**
+ * Re-select the rows whose style ids survived a rebuild.
+ *
+ * A deleted style is simply absent from `rows`, so it drops out of the
+ * selection instead of marking whichever row inherited its index.
+ */
+function applySelectedStyleIds(
+  prefs: PrefsData,
+  rows: readonly PrefStyleRow[],
+  selectedIds: readonly string[],
+): void {
+  const selection = getPrefTableSelection(prefs);
+  if (!selection?.clearSelection) return;
+  const retained = new Set(selectedIds);
+  selection.clearSelection();
+  if (!retained.size || !selection.toggleSelect) return;
+  rows.forEach((row, index) => {
+    if (retained.has(row.id)) {
+      selection.toggleSelect?.(index);
+    }
+  });
+}
+
+/**
+ * Rebuild the style table's rows, reusing the table instance when it exists.
+ *
+ * The toolkit's `render()` creates a React root on the container but never
+ * unmounts it; a rebuild that constructs a second helper would leave the
+ * previous root, helper and window pinned forever and would replay its
+ * handlers once per rebuild. The table callbacks read `addon.data.prefs.rows`
+ * live, so an existing table only needs `invalidate()`.
+ */
+async function updatePrefsUI(): Promise<void> {
+  const prefs = addon.data.prefs;
+  if (!prefs?.window) return;
+
+  // Selection is tracked by row index, so a rebuild that drops or reorders
+  // rows would point it at whichever style now sits at that index. Capture
+  // the selected style ids first and re-apply them by id afterwards:
+  // `removeSelectedStyles()` reads the selection through the same indices, and
+  // a stale one deletes a style the user never picked.
+  const selectedIds = readSelectedStyleIds(prefs);
+
+  const rows = Array.from(addon.data.styles.files.values()).map(
+    (m: StyleFile) => ({
+      id: m.id,
+      name: m.title,
+      updated: formatStyleUpdatedDate(m.updated),
+    }),
+  );
+  prefs.rows = rows as PrefStyleRow[];
+
+  if (prefs.tableHelper) {
+    applySelectedStyleIds(prefs, rows, selectedIds);
+    prefs.tableHelper.treeInstance?.invalidate();
     // The style list drives both the table and the item-menu source options.
     updateItemMenuStyleOptions();
+    return;
+  }
+
+  const tableHelper = new ztoolkit.VirtualizedTable(prefs.window)
+    .setContainerId(`${config.addonRef}-table-container`)
+    .setProp({
+      id: `${config.addonRef}-prefs-table`,
+      // `setLocale` mutates Zotero.Intl.strings; set column locales directly.
+      columns: prefs.columns,
+      showHeader: true,
+      multiSelect: true,
+      staticColumns: true,
+      disableFontSizeScaling: true,
+    })
+    .setProp("getRowCount", () => addon.data.prefs?.rows.length || 0)
+    .setProp("getRowData", (index) => {
+      const r = addon.data.prefs?.rows[index];
+      return r
+        ? { name: r.name, updated: r.updated }
+        : { name: "no data", updated: "" };
+    })
+    // Returning false prevents the table's default key handling.
+    .setProp("onKeyDown", (event: KeyboardEvent) => {
+      if (event.key == "Delete" || (Zotero.isMac && event.key == "Backspace")) {
+        void removeSelectedStyles();
+        return false;
+      }
+      return true;
+    })
+    // Row text used by type-ahead.
+    .setProp(
+      "getRowString",
+      (index) => addon.data.prefs?.rows[index].name || "",
+    );
+
+  // Publish the helper before rendering so a concurrent rebuild reuses it
+  // instead of mounting a second root.
+  prefs.tableHelper = tableHelper;
+
+  await new Promise<void>((resolve) => {
+    // Render the table.
+    tableHelper.render(-1, () => {
+      // Zotero's own preferences table also invalidates after layout;
+      // without the delay the first render can stay partially blank.
+      setTimeout(() => {
+        tableHelper.treeInstance?.invalidate();
+      });
+      resolve();
+    });
   });
+
+  // The style list drives both the table and the item-menu source options.
+  updateItemMenuStyleOptions();
 }
 
 function bindPrefEvents() {
   // Port configuration is managed by Zotero, not by the plugin.
 }
 
-function bindStyleButtons(tableHelper: VirtualizedTableHelper) {
-  const win = addon.data.prefs!.window;
+function bindStyleButtons() {
+  const win = getPrefsWindow();
+  if (!win) return;
   const importBtn = win.document.querySelector(
     `#${config.addonRef}-style-import`,
   ) as HTMLButtonElement | null;
   const deleteBtn = win.document.querySelector(
     `#${config.addonRef}-style-delete`,
   ) as HTMLButtonElement | null;
+  // `onclick =` replaces instead of adding, so a repeated pane load cannot
+  // stack handlers; the handlers read the current helper and window instead of
+  // closing over the table instance of the load that bound them.
   if (importBtn) {
-    importBtn.addEventListener("click", async () => {
+    importBtn.onclick = async () => {
       const imported = await promptImportStyle();
       if (imported) {
         await addon.api.reloadStyles();
         await updatePrefsUI();
       }
-    });
+    };
   }
   if (deleteBtn) {
-    deleteBtn.addEventListener("click", async () => {
-      await removeSelectedStyles(tableHelper);
-    });
+    deleteBtn.onclick = async () => {
+      await removeSelectedStyles();
+    };
   }
 }
 
 function bindIntegrationButtons() {
-  const win = addon.data.prefs!.window;
+  const win = getPrefsWindow();
+  if (!win) return;
   const promptWindow = win as unknown as mozIDOMWindowProxy;
 
   // ── WPS Add‑in buttons ────────────────────────────────
@@ -551,10 +651,15 @@ function bindIntegrationButtons() {
   }
 }
 
-async function removeSelectedStyles(tableHelper: PreferenceTableHelper) {
+async function removeSelectedStyles() {
+  const prefs = addon.data.prefs;
+  const tableHelper = prefs?.tableHelper;
+  if (!prefs || !tableHelper) {
+    return;
+  }
   const selection = tableHelper.treeInstance.selection;
   const styleIds: string[] = [];
-  (addon.data.prefs!.rows as PrefStyleRow[]).forEach((row, i) => {
+  (prefs.rows as PrefStyleRow[]).forEach((row, i) => {
     if (selection.isSelected(i)) {
       styleIds.push(row.id);
     }
