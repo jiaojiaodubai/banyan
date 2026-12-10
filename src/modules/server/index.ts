@@ -68,6 +68,8 @@ import {
   restoreBanyanCORS as restoreBanyanCORSPatch,
 } from "./corsPatch";
 
+import { RateLimiter } from "./rateLimit";
+
 import {
   acquireDocumentLockWithin,
   acquireStyleLockWithin,
@@ -159,6 +161,16 @@ const TRUSTED_ORIGINS_PREF = "serverTrustedOrigins";
 
 const MAX_JSON_BODY_BYTES = 20 * 1024 * 1024;
 
+/**
+ * Limit for requests that are not from a paired integration.
+ *
+ * The host buffers and `JSON.parse`s the whole body before the endpoint's auth
+ * runs, so an arbitrary page (the CORS patch reflects any origin) could
+ * otherwise make Zotero allocate up to 20 MB per request only to receive a 403.
+ * Small untrusted requests still reach the pairing prompt.
+ */
+const UNTRUSTED_MAX_JSON_BODY_BYTES = 256 * 1024;
+
 const RATE_LIMIT_WINDOW_MS = 10_000;
 
 const RATE_LIMIT_MAX_REQUESTS = 80;
@@ -179,12 +191,6 @@ type TrustedOriginEntry = {
   lastSeenAt: number;
 };
 
-type RateLimitBucket = {
-  windowStartedAt: number;
-
-  count: number;
-};
-
 // Global progress bar instance for endpoints
 
 const progressBar = new ProgressBar();
@@ -199,7 +205,11 @@ const progressBar = new ProgressBar();
 
 const openWindowsByDocument = new Map<string, Window>();
 
-const rateLimitBuckets = new Map<string, RateLimitBucket>();
+const rateLimiter = new RateLimiter({
+  windowMs: RATE_LIMIT_WINDOW_MS,
+  maxRequests: RATE_LIMIT_MAX_REQUESTS,
+  maxBuckets: EPHEMERAL_REQUEST_STATE_MAX_ENTRIES,
+});
 
 const authPromptCooldownByOrigin = new Map<string, number>();
 
@@ -279,34 +289,8 @@ function addTrustedOrigin(origin: string, clientName: string): void {
   saveTrustedOrigins(entries);
 }
 
-function pruneRateLimitBuckets(now: number): void {
-  if (rateLimitBuckets.size < EPHEMERAL_REQUEST_STATE_MAX_ENTRIES) {
-    return;
-  }
-
-  for (const [key, bucket] of rateLimitBuckets) {
-    if (now - bucket.windowStartedAt >= RATE_LIMIT_WINDOW_MS) {
-      rateLimitBuckets.delete(key);
-    }
-  }
-}
-
 function checkRateLimit(key: string): boolean {
-  const now = Date.now();
-
-  pruneRateLimitBuckets(now);
-
-  const bucket = rateLimitBuckets.get(key);
-
-  if (!bucket || now - bucket.windowStartedAt >= RATE_LIMIT_WINDOW_MS) {
-    rateLimitBuckets.set(key, { windowStartedAt: now, count: 1 });
-
-    return true;
-  }
-
-  bucket.count += 1;
-
-  return bucket.count <= RATE_LIMIT_MAX_REQUESTS;
+  return rateLimiter.check(key);
 }
 
 function getRateLimitKey(
@@ -320,9 +304,51 @@ function getRateLimitKey(
     return `origin:${origin}:${path}`;
   }
 
+  // Only a known native client gets its own bucket. An arbitrary
+  // `X-Banyan-Client` value must not mint unbounded keys; the rate limiter caps
+  // the bucket count anyway, but keep the namespace small on purpose.
   const client = getClientName(headers);
 
-  return `client:${client || "unknown"}:${path}`;
+  return NATIVE_CLIENTS.has(client)
+    ? `client:${client}:${path}`
+    : `client:anonymous:${path}`;
+}
+
+/**
+ * Largest request body accepted for a request, decided from its headers before
+ * the host buffers it.
+ *
+ * Paired integrations (a trusted origin, or one of the native clients with no
+ * browser origin) may send large document payloads. Everything else gets the
+ * small limit: an unpaired page reaching the reflected CORS headers must not be
+ * able to make Zotero allocate and parse a 20 MB body before auth rejects it.
+ */
+function resolveRequestJsonBodyLimit(request: {
+  origin?: string;
+  headers?: Record<string, string>;
+}): number {
+  const headers = request.headers ?? {};
+
+  if (getHeader(headers, ZOTERO_ALLOWED_REQUEST_HEADER) !== "1") {
+    return UNTRUSTED_MAX_JSON_BODY_BYTES;
+  }
+
+  const origin = request.origin || getRequestOrigin(headers);
+
+  if (!origin) {
+    const client = getClientName(headers);
+    return NATIVE_CLIENTS.has(client)
+      ? MAX_JSON_BODY_BYTES
+      : UNTRUSTED_MAX_JSON_BODY_BYTES;
+  }
+
+  if (origin.toLowerCase() === "null" || !isPairableOrigin(origin)) {
+    return UNTRUSTED_MAX_JSON_BODY_BYTES;
+  }
+
+  return findTrustedOrigin(origin)
+    ? MAX_JSON_BODY_BYTES
+    : UNTRUSTED_MAX_JSON_BODY_BYTES;
 }
 
 function pruneAuthPromptCooldowns(now: number): void {
@@ -996,7 +1022,7 @@ export function registerEndpoints(): void {
   enableBanyanCORS({
     rootPath: ROOT_PATH,
 
-    maxJsonBodyBytes: MAX_JSON_BODY_BYTES,
+    resolveBodyLimit: resolveRequestJsonBodyLimit,
 
     getHeader,
 
@@ -1556,6 +1582,11 @@ export function shutdownServer(): void {
   closeOpenDialogs();
 
   progressBar.close("plugin_shutdown");
+
+  // Keyed by client-controlled headers, so drop them with the module scope
+  // instead of keeping a disabled plugin's buckets alive.
+  rateLimiter.clear();
+  authPromptCooldownByOrigin.clear();
 }
 
 /**
