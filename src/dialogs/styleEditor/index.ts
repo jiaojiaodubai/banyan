@@ -52,6 +52,7 @@ import {
   type FormattedRuntimeError,
 } from "./runtimeErrors";
 import { createLogger } from "../../utils/logger";
+import { AsyncTimeoutError, withHardTimeout } from "../../utils/asyncTimeout";
 
 const log = createLogger("style-editor");
 
@@ -262,6 +263,19 @@ let editor: MonacoEditor | null = null;
 let helpDocEditor: MonacoEditor | null = null;
 let lintTimer: number | null = null;
 let lintRunId = 0;
+/** A lint pass may hold a whole source text and a child process; cap it. */
+const LINT_TIMEOUT_MS = 10_000;
+/** Whether a lint pass is running; a request during one only marks it dirty. */
+let lintInFlight = false;
+/** A lint request arrived while a pass was running. */
+let lintDirty = false;
+/** The ESLint process of the running lint pass, if one was spawned. */
+let activeLintProcess: SubprocessProcess | null = null;
+/**
+ * The window is closing. Set before the in-flight process is killed so a lint
+ * pass that is between its input checks and its spawn cannot start a new one.
+ */
+let lintStopped = false;
 /** Coalesce a burst of option edits into one preview run. */
 let previewRefreshTimer: number | null = null;
 /** The latest preview run; an earlier run must not touch shared preview state. */
@@ -310,6 +324,17 @@ type SubprocessProcess =
 window.addEventListener("load", () => {
   void initStyleEditor();
 });
+
+// A lint subprocess must not outlive its window (or the plugin): kill it as
+// soon as the editor goes away. Registered before any await, at module scope.
+window.addEventListener(
+  "unload",
+  () => {
+    lintStopped = true;
+    void terminateActiveLint();
+  },
+  { once: true },
+);
 
 async function initStyleEditor(): Promise<void> {
   styleEditorAssets = await getStyleEditorAssets();
@@ -2177,7 +2202,28 @@ async function initTemplateOptions(): Promise<void> {
 }
 
 async function runLint(): Promise<void> {
-  if (!editor || !monaco) return;
+  if (!editor || !monaco || lintStopped || window.closed) return;
+  if (lintInFlight) {
+    // Running a second ESLint process in parallel would keep both alive and
+    // let the older result overwrite the newer one; instead mark the pass
+    // dirty and let the loop below run one follow-up pass.
+    lintDirty = true;
+    return;
+  }
+
+  lintInFlight = true;
+  try {
+    do {
+      lintDirty = false;
+      await runLintOnce();
+    } while (lintDirty && !lintStopped && !window.closed);
+  } finally {
+    lintInFlight = false;
+  }
+}
+
+async function runLintOnce(): Promise<void> {
+  if (!editor || !monaco || window.closed) return;
   const currentRunId = ++lintRunId;
   const model = editor.getModel();
   const code = editor.getValue();
@@ -2185,7 +2231,7 @@ async function runLint(): Promise<void> {
   setStatus(t("style-editor-status-lint-checking"));
 
   const output = await runESLint(code);
-  if (currentRunId !== lintRunId) {
+  if (currentRunId !== lintRunId || window.closed || lintStopped) {
     log.debug(
       `lint: stale result ignored (run=${currentRunId}, latest=${lintRunId})`,
     );
@@ -2213,6 +2259,10 @@ async function runESLint(code: string): Promise<ESLintResult[] | null> {
   if (!commandCandidates?.length) return null;
   const eslintConfigPath = await getESLintConfigPath();
   if (!eslintConfigPath) return null;
+  // Resolving the command and the config touches the disk; the window may have
+  // closed while that was pending, and the unload handler cannot stop a
+  // process that does not exist yet.
+  if (window.closed || lintStopped) return null;
   const banyanDir = PathUtils.join(Zotero.DataDirectory.dir, "banyan");
   const runtimeStrategies = buildESLintRuntimeStrategies(commandCandidates);
 
@@ -2227,6 +2277,12 @@ async function runESLint(code: string): Promise<ESLintResult[] | null> {
 
     if (attempt.ok) {
       return attempt.output;
+    }
+
+    // The window closed before the spawn; there is no result to report and
+    // nothing left to attach an error to.
+    if (attempt.cancelled) {
+      return null;
     }
 
     lastFailureMessage = attempt.errorMessage;
@@ -2265,7 +2321,8 @@ async function runESLintWithStrategy(options: {
   eslintConfigPath: string;
   banyanDir: string;
 }): Promise<
-  { ok: true; output: ESLintResult[] } | { ok: false; errorMessage: string }
+  | { ok: true; output: ESLintResult[] }
+  | { ok: false; errorMessage: string; cancelled?: boolean }
 > {
   const { code, strategy, eslintConfigPath, banyanDir } = options;
   const eslintArguments = [
@@ -2280,67 +2337,124 @@ async function runESLintWithStrategy(options: {
 
   let proc: SubprocessProcess | undefined;
   try {
+    // Last check before the spawn: the caller may have awaited the config
+    // prompt, and `terminateActiveLint()` cannot kill a process that was never
+    // created.
+    if (window.closed || lintStopped) {
+      return { ok: false, cancelled: true, errorMessage: "lint cancelled" };
+    }
     proc = await Subprocess.call({
       command: strategy.commandPath,
       arguments: eslintArguments,
       workdir: banyanDir,
       stderr: "pipe",
     });
+    // Unload can run while Subprocess.call is pending. The finally block
+    // closes the late process before any source is written to its stdin.
+    if (window.closed || lintStopped) {
+      return { ok: false, cancelled: true, errorMessage: "lint cancelled" };
+    }
+    activeLintProcess = proc;
 
-    await proc.stdin.write(code);
-    await proc.stdin.close();
-
-    const [stdout, stderr, waitResult] = await Promise.all([
-      readSubprocessString(proc.stdout),
-      readSubprocessString(proc.stderr),
-      proc.wait(),
-    ]);
-    const exitCode =
-      typeof waitResult?.exitCode === "number"
-        ? waitResult.exitCode
-        : getSubprocessExitCode(proc);
-
-    log.debug(
-      `lint: strategy=${strategy.reason} command=${strategy.commandPath} finished: exitCode=${String(exitCode)}, stdoutLength=${stdout.length}, stderrLength=${stderr.length}`,
+    // Everything after the spawn goes through a hard deadline: a hung ESLint
+    // keeps the process, its stdin buffer and this window's entire source text
+    // alive, and every following edit would start another one.
+    return await withHardTimeout(
+      runESLintProcess(proc, code, strategy),
+      LINT_TIMEOUT_MS,
+      () => {
+        void terminateLintProcess(proc as SubprocessProcess);
+      },
     );
-
-    if (stderr.trim()) {
-      log.debug(`lint: subprocess stderr: ${stderr}`);
-    }
-
-    if (!stdout.trim()) {
-      return {
-        ok: false,
-        errorMessage: `ESLint produced no JSON output.${stderr.trim() ? ` stderr: ${stderr.trim()}` : ""}`,
-      };
-    }
-
-    try {
-      return {
-        ok: true,
-        output: JSON.parse(stdout) as ESLintResult[],
-      };
-    } catch (parseError) {
-      const parseErrorText = getErrorDebugString(parseError);
-      log.error(`lint: JSON parse error: ${parseErrorText}`);
-      return {
-        ok: false,
-        errorMessage: `Failed to parse ESLint JSON output: ${parseErrorText}.${stderr.trim() ? ` stderr: ${stderr.trim()}` : ""}`,
-      };
-    }
   } catch (e) {
+    if (e instanceof AsyncTimeoutError) {
+      log.warn(`lint: timed out after ${LINT_TIMEOUT_MS} ms`);
+      return {
+        ok: false,
+        errorMessage: `ESLint timed out after ${LINT_TIMEOUT_MS / 1000} s`,
+      };
+    }
     return {
       ok: false,
       errorMessage: `Failed to execute ESLint: ${getErrorDebugString(e)}`,
     };
   } finally {
-    if (proc && getSubprocessExitCode(proc) === null) {
-      try {
-        await proc.kill(0);
-      } catch {
-        // Ignore process cleanup errors.
-      }
+    if (activeLintProcess === proc) {
+      activeLintProcess = null;
     }
+    if (proc && getSubprocessExitCode(proc) === null) {
+      await terminateLintProcess(proc);
+    }
+  }
+}
+
+/** Feed the source to an ESLint process and interpret its JSON output. */
+async function runESLintProcess(
+  proc: SubprocessProcess,
+  code: string,
+  strategy: ESLintRuntimeStrategy,
+): Promise<
+  { ok: true; output: ESLintResult[] } | { ok: false; errorMessage: string }
+> {
+  await proc.stdin.write(code);
+  await proc.stdin.close();
+
+  const [stdout, stderr, waitResult] = await Promise.all([
+    readSubprocessString(proc.stdout),
+    readSubprocessString(proc.stderr),
+    proc.wait(),
+  ]);
+  const exitCode =
+    typeof waitResult?.exitCode === "number"
+      ? waitResult.exitCode
+      : getSubprocessExitCode(proc);
+
+  log.debug(
+    `lint: strategy=${strategy.reason} command=${strategy.commandPath} finished: exitCode=${String(exitCode)}, stdoutLength=${stdout.length}, stderrLength=${stderr.length}`,
+  );
+
+  if (stderr.trim()) {
+    log.debug(`lint: subprocess stderr: ${stderr}`);
+  }
+
+  if (!stdout.trim()) {
+    return {
+      ok: false,
+      errorMessage: `ESLint produced no JSON output.${stderr.trim() ? ` stderr: ${stderr.trim()}` : ""}`,
+    };
+  }
+
+  try {
+    return {
+      ok: true,
+      output: JSON.parse(stdout) as ESLintResult[],
+    };
+  } catch (parseError) {
+    const parseErrorText = getErrorDebugString(parseError);
+    log.error(`lint: JSON parse error: ${parseErrorText}`);
+    return {
+      ok: false,
+      errorMessage: `Failed to parse ESLint JSON output: ${parseErrorText}.${stderr.trim() ? ` stderr: ${stderr.trim()}` : ""}`,
+    };
+  }
+}
+
+/** Kill the running ESLint process, if any (editor closed). */
+async function terminateActiveLint(): Promise<void> {
+  const proc = activeLintProcess;
+  activeLintProcess = null;
+  if (!proc) {
+    return;
+  }
+  await terminateLintProcess(proc);
+}
+
+async function terminateLintProcess(proc: SubprocessProcess): Promise<void> {
+  try {
+    // `0` is SIGKILL in Gecko's Subprocess module: it cannot be ignored.
+    await proc.kill(0);
+  } catch {
+    // Ignore process cleanup errors.
   }
 }
 
