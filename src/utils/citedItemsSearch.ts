@@ -14,6 +14,25 @@ export type DocumentCitationPreview = {
 
 type CitationOutput = IntextCitation | NoteCitation;
 
+/** Most documents whose citation previews stay resident in one window at once. */
+export const CITED_ITEMS_SEARCH_MAX_ENTRIES = 24;
+
+/**
+ * Placeholder ids the Word/WPS integrations send when the active document has
+ * no usable identity (no saved path and no name). They are not document paths,
+ * so no collection-tree row belongs to them and their previews must not be
+ * retained or rendered.
+ */
+export const PLACEHOLDER_DOCUMENT_IDS: readonly string[] = [
+  "__no_document__",
+  "__unnamed__",
+];
+
+/** Whether an integration sent a placeholder instead of a real document id. */
+export function isPlaceholderDocumentId(documentId: string): boolean {
+  return PLACEHOLDER_DOCUMENT_IDS.includes(documentId.trim());
+}
+
 export function getCitedItemsSearchLabel(documentId: string): string {
   const trimmed = documentId.trim();
   if (!trimmed) {
