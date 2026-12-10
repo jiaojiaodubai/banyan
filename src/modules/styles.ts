@@ -18,6 +18,7 @@ import { createLogger } from "../utils/logger";
 import {
   parseStyleUpdatedTime,
   pickStyleDuplicateKeeper,
+  planStyleLoad,
   resolveStyleWriteTarget,
   STYLE_FILE_EXTENSION,
   type StyleFileRecord,
@@ -27,8 +28,8 @@ import {
 import type { StyleFile } from "../../typings/styleIndex";
 import { StyleInstanceCache } from "../utils/styleInstanceCache";
 
-/** A style file while the directory is being loaded, before it is indexed. */
-type LoadedStyleFile = StyleFileRecord & { style: Style };
+/** A style file while the directory is being loaded; `style` drops after indexing. */
+type LoadedStyleFile = StyleFileRecord & { style?: Style };
 
 const log = createLogger("styles");
 
@@ -226,6 +227,11 @@ async function readStylePresetFile(fileName: string): Promise<string> {
  */
 function indexLoadedStyle(style: Style, filename: string): void {
   const styleId = style.INFO.id;
+  // The executable instance for this id is stale now (renamed, re-imported or
+  // overwritten); drop it so the next `getStyle()` reads the file again. The
+  // epoch bump alone would keep the entry alive forever for a style that is
+  // never read again.
+  styleInstances.delete(styleId);
   addon.data.styles.epoch += 1;
   const declarations = styleIndexHooks?.load(style) ?? {
     hasFieldPresets: Boolean(style.ITEM_FIELD_PRESETS?.length),
@@ -389,6 +395,7 @@ export async function loadStyles(reset?: boolean): Promise<void> {
   if (reset) {
     addon.data.styles.files.clear();
     addon.data.styles.epoch += 1;
+    styleInstances.clear();
     styleIndexHooks?.clear();
     // The index stays empty when the directory has no readable style left, so
     // the menu has to hear about the cleared index before the files are read.
@@ -397,47 +404,86 @@ export async function loadStyles(reset?: boolean): Promise<void> {
   const paths = (await IOUtils.getChildren(dirPath))
     .filter((path) => path.endsWith(STYLE_FILE_EXTENSION))
     .toSorted();
-  const loaded = new Map<string, LoadedStyleFile>();
+
+  // A non-reset load (import, moved file) only re-parses new or renamed files;
+  // files that are still indexed keep their metadata without rebuilding a
+  // sandbox instance that would be dropped again after batching.
+  const indexedByFilename = new Map<string, StyleFileRecord>();
+  for (const entry of addon.data.styles.files.values()) {
+    indexedByFilename.set(entry.filename, {
+      id: entry.id,
+      filename: entry.filename,
+      path: PathUtils.join(dirPath, entry.filename),
+      updated: parseStyleUpdatedTime(entry.updated),
+    });
+  }
+  const plan = planStyleLoad(
+    paths.map((path) => PathUtils.filename(path)),
+    indexedByFilename,
+    Boolean(reset),
+  );
+
+  // Only metadata is retained per id. A parsed style is indexed and its
+  // executable reference dropped immediately, so at most one sandbox instance
+  // is alive at a time no matter how many styles the directory holds.
+  const records = new Map<string, LoadedStyleFile>();
   const duplicates: Array<{
-    keeper: LoadedStyleFile;
-    discarded: LoadedStyleFile;
+    keeper: StyleFileRecord;
+    discarded: StyleFileRecord;
   }> = [];
 
-  for (const path of paths) {
-    try {
-      const style = await createStyle(await readStyleFile(path));
-      const id = style.INFO?.id;
-      if (!id) {
-        // A one-off style may omit INFO.id, but a file in the data directory
-        // needs one so it can be indexed.
-        log.error(`Style file is missing INFO.id: ${path}`);
-        continue;
+  await withStyleIndexBatch(async () => {
+    for (const [index, step] of plan.entries()) {
+      const path = paths[index];
+      let candidate: LoadedStyleFile;
+      if (step.indexed) {
+        candidate = { ...step.indexed };
+      } else {
+        let style: Style;
+        try {
+          style = await createStyle(await readStyleFile(path));
+        } catch (e) {
+          log.error(`Failed to load style: ${path}`, e);
+          continue;
+        }
+        const id = style.INFO?.id;
+        if (!id) {
+          // A one-off style may omit INFO.id, but a file in the data directory
+          // needs one so it can be indexed.
+          log.error(`Style file is missing INFO.id: ${path}`);
+          continue;
+        }
+        candidate = {
+          id,
+          filename: PathUtils.filename(path),
+          path,
+          updated: parseStyleUpdatedTime(style.INFO.updated),
+          style,
+        };
       }
 
-      const candidate: LoadedStyleFile = {
-        id,
-        filename: PathUtils.filename(path),
-        path,
-        updated: parseStyleUpdatedTime(style.INFO.updated),
-        style,
-      };
-      const existing = loaded.get(id);
+      const existing = records.get(candidate.id);
       if (!existing) {
-        loaded.set(id, candidate);
+        records.set(candidate.id, candidate);
+        await indexCandidateIfPresent(candidate);
         continue;
       }
 
       const keeper = pickStyleDuplicateKeeper(existing, candidate);
       const discarded = keeper === existing ? candidate : existing;
-      loaded.set(id, keeper);
-      duplicates.push({ keeper, discarded });
+      records.set(candidate.id, keeper);
+      duplicates.push({
+        keeper: toStyleMetadata(keeper),
+        discarded: toStyleMetadata(discarded),
+      });
       log.warn(
-        `样式 ID“${id}”重复：保留“${keeper.filename}”（updated: ${keeper.updated}），删除“${discarded.filename}”（updated: ${discarded.updated}）`,
+        `样式 ID“${keeper.id}”重复：保留“${keeper.filename}”（updated: ${keeper.updated}），删除“${discarded.filename}”（updated: ${discarded.updated}）`,
       );
-    } catch (e) {
-      log.error(`Failed to load style: ${path}`, e);
+      // The keeper may be the record whose index entry was displaced by an
+      // earlier candidate; make sure the index really points at it.
+      await indexCandidateIfPresent(keeper, true);
     }
-  }
+  });
 
   for (const { discarded } of duplicates) {
     try {
@@ -446,18 +492,42 @@ export async function loadStyles(reset?: boolean): Promise<void> {
       log.error(`Failed to remove duplicate style file: ${discarded.path}`, e);
     }
   }
+}
 
-  await withStyleIndexBatch(async () => {
-    for (const entry of loaded.values()) {
-      // A non-reset reload (after an import) only has to pick up new or moved
-      // files; re-indexing unchanged styles would evict their executable cache.
-      const indexed = addon.data.styles.files.get(entry.id);
-      if (!reset && indexed?.filename === entry.filename) {
-        continue;
-      }
-      indexLoadedStyle(entry.style, entry.filename);
+/** Index a parsed candidate's style once and release the executable reference. */
+async function indexCandidateIfPresent(
+  record: LoadedStyleFile,
+  forceReindex = false,
+): Promise<void> {
+  if (!record.style) {
+    if (!forceReindex) {
+      return;
     }
-  });
+    // A reused record won a duplicate decision after its index entry had been
+    // overwritten; re-read it so the index points at the surviving file.
+    if (addon.data.styles.files.get(record.id)?.filename === record.filename) {
+      return;
+    }
+    try {
+      const style = await createStyle(await readStyleFile(record.path));
+      indexLoadedStyle(style, record.filename);
+    } catch (e) {
+      log.error(`Failed to reindex surviving style: ${record.path}`, e);
+    }
+    return;
+  }
+  indexLoadedStyle(record.style, record.filename);
+  record.style = undefined;
+}
+
+/** Metadata-only copy of a load record, so the style instance can be released. */
+function toStyleMetadata(record: LoadedStyleFile): StyleFileRecord {
+  return {
+    id: record.id,
+    filename: record.filename,
+    path: record.path,
+    updated: record.updated,
+  };
 }
 
 export async function installPresetStyles(): Promise<void> {
@@ -544,6 +614,14 @@ export async function promptImportStyle(): Promise<boolean> {
     }
 
     await writeStyleFile(target.path, code);
+    // The reload the caller triggers is a non-reset load, which reuses the
+    // metadata of a filename it already indexed without parsing it. An
+    // overwritten style would then keep its old title, updated date and
+    // executable code until Zotero restarts, so drop the record and the cached
+    // instance: the reload now treats the file as new.
+    if (addon.data.styles.files.delete(styleId)) {
+      styleInstances.delete(styleId);
+    }
     // The caller asks the main window to reload the index: indexing executable
     // declarations must not happen in the dialog bundle that ran the import.
     return true;
@@ -599,6 +677,7 @@ export async function deleteStylesById(ids: string[]): Promise<boolean> {
     }
     addon.data.styles.files.delete(id);
     styleIndexHooks?.remove(id);
+    styleInstances.delete(id);
     removed = true;
   }
   if (removed) {

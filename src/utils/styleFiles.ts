@@ -177,6 +177,41 @@ export function parseStyleUpdatedTime(updated: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** One file the loader sees on disk and how to obtain its metadata. */
+export type StyleLoadPlanEntry = {
+  filename: string;
+  /**
+   * Metadata from the current index when this file does not need to be read
+   * and evaluated again; `undefined` means "parse the file".
+   */
+  indexed?: StyleFileRecord;
+};
+
+/**
+ * Decide which style files a (re)load has to parse and which can reuse the
+ * metadata already in the index.
+ *
+ * A rebuild parses every file on a reset (editor save: the edited file has to
+ * be re-indexed). A non-reset load only has to pick up new or renamed files: a
+ * filename that is already indexed is unchanged, so rebuilding its sandbox
+ * instance would only cost memory until the batching drops it again.
+ *
+ * @param diskFilenames - Files present in the data directory, in scan order.
+ * @param indexedByFilename - Metadata of every currently indexed style, keyed
+ *     by filename.
+ * @param reset - Whether the index was cleared before this load.
+ */
+export function planStyleLoad(
+  diskFilenames: readonly string[],
+  indexedByFilename: ReadonlyMap<string, StyleFileRecord>,
+  reset: boolean,
+): StyleLoadPlanEntry[] {
+  return diskFilenames.map((filename) => ({
+    filename,
+    indexed: reset ? undefined : indexedByFilename.get(filename),
+  }));
+}
+
 /**
  * Which of two files declaring the same style id to keep.
  *
