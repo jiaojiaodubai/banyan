@@ -23,6 +23,7 @@ import { registerToolsMenu, registerContextMenu } from "./modules/menu";
 import {
   registerExtraValueColumn,
   registerExtraValueColumnMenu,
+  unregisterAllExtraValueColumnMenus,
   unregisterExtraValueColumnMenu,
 } from "./modules/extraValueColumn";
 import {
@@ -166,7 +167,23 @@ async function onMainWindowUnload(win: Window): Promise<void> {
   addon.data.dialog?.window?.close();
 }
 
+/**
+ * Detach this bundle's listeners from every open main window.
+ *
+ * Zotero disables and upgrades a plugin without unloading its main windows, so
+ * `onMainWindowUnload` never runs on that path. Exported so the shutdown path
+ * can be exercised on its own: the rest of `onShutdown` tears down the plugin
+ * instance and cannot be re-run inside a shared host process.
+ */
+export function releaseMainWindowListeners(): void {
+  unregisterAllExtraValueColumnMenus();
+}
+
 function onShutdown(): void {
+  // Detach the listeners this bundle put on each window document before
+  // anything else; otherwise a reload stacks another pair and duplicates the
+  // column picker entry.
+  releaseMainWindowListeners();
   // The multilingual item-pane section is intentionally not unregistered here.
   // `registerSection` binds it to our `pluginID`, so Zotero removes it
   // automatically when the plugin is disabled/removed. The citation column has

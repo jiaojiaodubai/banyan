@@ -148,6 +148,32 @@ export function unregisterExtraValueColumnMenu(win: Window): void {
 }
 
 /**
+ * Detach the column menu listeners from every open main window.
+ *
+ * The menu hooks live on each window's `document`, but Zotero disables and
+ * upgrades a plugin through `bootstrap.shutdown()` without unloading the main
+ * windows, so `onMainWindowUnload` never runs for those paths. If shutdown
+ * skips this, the next startup adds a second listener pair to the same
+ * document: the old pair keeps the previous bundle alive and appends a
+ * duplicate "Column Settings" entry to the picker on every reload.
+ *
+ * The teardown map is per-bundle module state, so this only removes listeners
+ * this bundle registered; a stale window that already unloaded is a no-op.
+ */
+export function unregisterAllExtraValueColumnMenus(): void {
+  for (const win of Zotero.getMainWindows()) {
+    try {
+      unregisterExtraValueColumnMenu(win);
+    } catch (error) {
+      // A window can be torn down between the enumeration and the removal;
+      // the dead wrapper then throws on removeEventListener. One broken window
+      // must not keep the remaining windows' listeners registered.
+      log.error(`Failed to unregister the column menu on a main window`, error);
+    }
+  }
+}
+
+/**
  * The column header cell a context-menu event targets, or null when the click
  * was outside the header (or on its empty area). Zotero renders one `.cell`
  * per column inside `.virtualized-table-header` and puts the column's
