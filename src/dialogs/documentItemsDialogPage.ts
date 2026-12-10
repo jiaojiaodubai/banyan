@@ -1,4 +1,11 @@
+/*
+ * memory: allow-module-map -- this file is its own window bundle, so
+ * `rowByItem` lives exactly as long as the open dialog; each load rebuilds it
+ * from the rows and the close path unloads the surrogate items it holds.
+ */
 import type { InaccessibleItemInfo } from "../modules/inaccessibleItems";
+
+import { unloadSurrogateItems } from "../modules/documentItemsSurrogates";
 
 import { applyZoteroUIProperties } from "../utils/uiProperties";
 
@@ -52,23 +59,54 @@ let rowSerial = 0;
 
 let settled = false;
 
+/**
+ * Release a collection tree's host observers and DOM. Split out from
+ * `disposeItemsView()` so `initTree()` can unregister a view it just created
+ * when the window closed while the tree was being initialized.
+ */
+function unregisterItemsView(
+  view: _ZoteroTypes.CollectionViewItemTree | null,
+): void {
+  if (!view) {
+    return;
+  }
+  try {
+    (view as unknown as { unregister?: () => void }).unregister?.();
+  } catch {
+    // Best-effort notifier cleanup.
+  }
+}
+
 function disposeItemsView(): void {
   if (!itemsView) {
     return;
   }
-  try {
-    (itemsView as unknown as { unregister?: () => void }).unregister?.();
-  } catch {
-    // Best-effort notifier cleanup.
-  }
+  unregisterItemsView(itemsView);
   itemsView = null;
 }
+
+/**
+ * Settle the opener when the window really goes away.
+ *
+ * Registered at module scope, before `init()` reaches its first `await`: a
+ * window closed while the item tree is still initializing must still resolve
+ * the word processor's request and unregister the host observers. Registering
+ * it after `await initTree()` would leave both a dead tree and a hung opener.
+ */
+window.addEventListener("unload", () => {
+  rejectOrResolve(null);
+});
 
 function rejectOrResolve(actions: DocumentItemsRepairAction[] | null): void {
   if (settled) {
     return;
   }
   disposeItemsView();
+  // The fabricated rows outlive the window unless they leave Zotero's item
+  // cache too; release them before the opener continues.
+  unloadSurrogateItems(rowByItem.keys());
+  rowByItem = new Map();
+  selectedItems = new Set();
 
   settled = true;
 
@@ -466,7 +504,7 @@ async function initTree(): Promise<void> {
       },
     );
 
-    itemsView = (await CollectionViewItemTree.init(container, {
+    const view = (await CollectionViewItemTree.init(container, {
       id: TREE_ID,
 
       dragAndDrop: false,
@@ -487,6 +525,16 @@ async function initTree(): Promise<void> {
         updateToolbar();
       },
     })) as _ZoteroTypes.CollectionViewItemTree;
+
+    // The window can close while the tree is being created: the unload handler
+    // has already run with `itemsView` still null, so this continuation owns
+    // the just-built tree and must unregister it instead of installing it.
+    if (window.closed || settled) {
+      unregisterItemsView(view);
+      return;
+    }
+
+    itemsView = view;
   } catch (error) {
     Zotero.logError(error as Error);
   }
@@ -497,15 +545,9 @@ async function refreshItems(): Promise<void> {
     return;
   }
 
-  const oldIDs = Array.from(rowByItem.keys()).map((item) => item.id);
-
-  if (oldIDs.length > 0) {
-    try {
-      Zotero.Items.unload(oldIDs);
-    } catch {
-      // Best-effort cache cleanup; rows are replaced below regardless.
-    }
-  }
+  // Release the previous batch of fabricated rows from Zotero's item cache
+  // before registering the next one.
+  unloadSurrogateItems(rowByItem.keys());
 
   rowByItem = new Map();
 
@@ -525,6 +567,13 @@ async function refreshItems(): Promise<void> {
     Zotero.logError(error as Error);
   }
 
+  // The window may have closed while the tree changed; its observers are gone
+  // with `disposeItemsView()` from the unload handler.
+  if (window.closed || settled) {
+    disposeItemsView();
+    return;
+  }
+
   updateToolbar();
 }
 
@@ -535,6 +584,11 @@ async function loadRows(): Promise<void> {
 
   try {
     rows = await buildDocumentItemsRows(io.contexts);
+
+    if (window.closed || settled) {
+      disposeItemsView();
+      return;
+    }
 
     pending.clear();
 
@@ -547,6 +601,10 @@ async function loadRows(): Promise<void> {
     renderSummary();
 
     await refreshItems();
+
+    if (window.closed || settled) {
+      disposeItemsView();
+    }
   } catch (error) {
     Zotero.logError(error as Error);
 
@@ -581,79 +639,101 @@ function applyActions(): void {
 }
 
 async function init(): Promise<void> {
-  applyZoteroUIProperties();
+  try {
+    applyZoteroUIProperties();
 
-  io = readDocumentItemsIO();
+    io = readDocumentItemsIO();
 
-  if (!io) {
-    window.close();
+    if (!io) {
+      window.close();
 
-    return;
-  }
-
-  await initTree();
-
-  document
-    .querySelector("#select-all")
-    ?.addEventListener("change", (event: Event) => {
-      const checked = (event.target as HTMLInputElement).checked;
-      const selection = itemsView?.selection as
-        { clearSelection?: () => void; selectAll?: () => void } | undefined;
-      if (checked) {
-        selection?.selectAll?.();
-      } else {
-        selection?.clearSelection?.();
-      }
-    });
-
-  document
-
-    .querySelector("#import-selected")
-
-    ?.addEventListener("click", () => setPending("import"));
-
-  document
-
-    .querySelector("#document-only-selected")
-
-    ?.addEventListener("click", () => setPending("document-only"));
-
-  document.addEventListener("keydown", (event) => {
-    const keyEvent = event as KeyboardEvent;
-
-    const target = keyEvent.target as HTMLElement | null;
-
-    if (target?.closest("input, textarea, [contenteditable]")) {
       return;
     }
 
-    if (
-      (keyEvent.ctrlKey || keyEvent.metaKey) &&
-      keyEvent.key.toLowerCase() === "a"
-    ) {
-      keyEvent.preventDefault();
+    await initTree();
 
-      (
-        itemsView?.selection as { selectAll?: () => void } | undefined
-      )?.selectAll?.();
+    // The tree is the first await: a window closed in the meantime has already
+    // run the unload handler with `itemsView` null, so release whatever
+    // `initTree()` managed to acquire before touching a dead document.
+    if (window.closed || settled) {
+      disposeItemsView();
+
+      return;
     }
-  });
 
-  document.querySelector("#apply")?.addEventListener("click", applyActions);
+    document
+      .querySelector("#select-all")
+      ?.addEventListener("change", (event: Event) => {
+        const checked = (event.target as HTMLInputElement).checked;
+        const selection = itemsView?.selection as
+          { clearSelection?: () => void; selectAll?: () => void } | undefined;
+        if (checked) {
+          selection?.selectAll?.();
+        } else {
+          selection?.clearSelection?.();
+        }
+      });
 
-  document.querySelector("#cancel")?.addEventListener("click", () => {
+    document
+
+      .querySelector("#import-selected")
+
+      ?.addEventListener("click", () => setPending("import"));
+
+    document
+
+      .querySelector("#document-only-selected")
+
+      ?.addEventListener("click", () => setPending("document-only"));
+
+    document.addEventListener("keydown", (event) => {
+      const keyEvent = event as KeyboardEvent;
+
+      const target = keyEvent.target as HTMLElement | null;
+
+      if (target?.closest("input, textarea, [contenteditable]")) {
+        return;
+      }
+
+      if (
+        (keyEvent.ctrlKey || keyEvent.metaKey) &&
+        keyEvent.key.toLowerCase() === "a"
+      ) {
+        keyEvent.preventDefault();
+
+        (
+          itemsView?.selection as { selectAll?: () => void } | undefined
+        )?.selectAll?.();
+      }
+    });
+
+    document.querySelector("#apply")?.addEventListener("click", applyActions);
+
+    document.querySelector("#cancel")?.addEventListener("click", () => {
+      rejectOrResolve(null);
+
+      window.close();
+    });
+
+    renderSummary();
+
+    await loadRows();
+
+    if (window.closed || settled) {
+      disposeItemsView();
+    }
+  } catch (error) {
+    // A synchronous init failure or a failed row load must still settle the
+    // opener's request and close the window: otherwise the word processor
+    // waits forever and the host observers stay alive behind a dead document.
+    Zotero.logError(error as Error);
+
     rejectOrResolve(null);
 
-    window.close();
-  });
-
-  window.addEventListener("unload", () => {
-    rejectOrResolve(null);
-  });
-
-  renderSummary();
-
-  await loadRows();
+    if (!window.closed) {
+      window.close();
+    }
+  }
 }
 
 window.addEventListener("load", () => {
