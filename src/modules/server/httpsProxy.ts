@@ -1,6 +1,7 @@
 import { clearPref, getPref, setPref } from "../../utils/prefs";
 import { useL10n } from "../../utils/locale";
 import { createLogger } from "../../utils/logger";
+import { acquireAll } from "../../utils/lifecycle";
 
 const log = createLogger("server.https-proxy");
 
@@ -388,12 +389,27 @@ function bridgeConnection(
     null!,
   );
 
-  const streams = [
-    clientTransport.openInputStream(0, 0, 0),
-    clientTransport.openOutputStream(0, 0, 0),
-    targetTransport.openInputStream(0, 0, 0),
-    targetTransport.openOutputStream(0, 0, 0),
-  ] as const;
+  // Opening the four streams is one acquisition: if a later one throws, the
+  // ones already opened must be closed here, before the connection object
+  // exists to be tracked by `stopHttpsProxy()`. The target transport is opened
+  // before the streams and is not owned by any of them.
+  let streams: Array<nsIInputStream | nsIOutputStream>;
+  try {
+    streams = acquireAll<nsIInputStream | nsIOutputStream>([
+      () => clientTransport.openInputStream(0, 0, 0),
+      () => clientTransport.openOutputStream(0, 0, 0),
+      () => targetTransport.openInputStream(0, 0, 0),
+      () => targetTransport.openOutputStream(0, 0, 0),
+    ]);
+  } catch (error) {
+    try {
+      targetTransport.close(Cr.NS_ERROR_FAILURE);
+    } catch {
+      // Ignore an already closed transport; the original error is the one the
+      // caller needs.
+    }
+    throw error;
+  }
   let closed = false;
   const connection: ProxyConnection = {
     close() {
@@ -428,8 +444,16 @@ function bridgeConnection(
     connection.close();
   };
 
-  NetUtil.asyncCopy(streams[0], streams[3], onCopyComplete);
-  NetUtil.asyncCopy(streams[2], streams[1], onCopyComplete);
+  NetUtil.asyncCopy(
+    streams[0] as nsIInputStream,
+    streams[3] as nsIOutputStream,
+    onCopyComplete,
+  );
+  NetUtil.asyncCopy(
+    streams[2] as nsIInputStream,
+    streams[1] as nsIOutputStream,
+    onCopyComplete,
+  );
 }
 
 function createTlsServer(
