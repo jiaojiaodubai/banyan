@@ -5,13 +5,19 @@ import type {
 import type { CitationContext } from "@banyan/core/types/style";
 import { useL10n } from "../utils/locale";
 import {
+  CITED_ITEMS_SEARCH_MAX_ENTRIES,
   buildDocumentCitationPreviewMap,
   getCitationPreviewText,
   getCitedItemsSearchLabel,
+  isPlaceholderDocumentId,
   mergeDocumentCitationPreviews,
   type DocumentCitationPreview,
 } from "../utils/citedItemsSearch";
 import { renderRichTextToHtml } from "@banyan/core/richText/render";
+import { createLogger } from "../utils/logger";
+import { LruMap } from "../utils/lruMap";
+
+const log = createLogger("cited-items-search");
 
 type CitedItemsSearchState = {
   documentId: string;
@@ -42,7 +48,34 @@ const CITED_ITEMS_ROW_ID_PREFIX = "banyanCited:";
 // Name of Zotero's generic document glyph.
 const CITED_ITEMS_ROW_ICON_NAME = "item-type";
 
-const citedItemsSearches = new Map<string, CitedItemsSearchState>();
+/**
+ * Per-document preview states, oldest least recently used first.
+ *
+ * Each state holds the rendered citations of one document plus a `Zotero.Search`
+ * with one condition per cited item, so the map must not grow with every
+ * document that was ever refreshed. Entries leave on eviction, when a document
+ * has no citations, and on shutdown.
+ */
+const citedItemsSearches = new LruMap<string, CitedItemsSearchState>(
+  CITED_ITEMS_SEARCH_MAX_ENTRIES,
+  {
+    // Never evict the document being refreshed or the row the user selected:
+    // losing either would make the column fall back to all documents and make
+    // the tree rebuild a row the user is looking at.
+    canEvict: (_documentId, state) =>
+      state.documentId !== protectedDocumentId &&
+      !isCitationStateSelected(state.documentId),
+    onEvict: () => {
+      stateEvicted = true;
+    },
+  },
+);
+/** Document whose state the current refresh is filling; protected from eviction. */
+let protectedDocumentId: string | null = null;
+/** Whether the current refresh call evicted a document state. */
+let stateEvicted = false;
+/** Whether the over-capacity warning was already logged for this period. */
+let overflowWarned = false;
 let registeredColumnKey: string | false | null = null;
 const patchedViews = new WeakMap<
   _ZoteroTypes.CollectionTree,
@@ -104,6 +137,9 @@ export function cleanupCitationColumn(): void {
     unpatchCollectionsView(win);
   }
   citedItemsSearches.clear();
+  protectedDocumentId = null;
+  stateEvicted = false;
+  overflowWarned = false;
 
   void refreshOpenTrees(true);
 }
@@ -155,7 +191,26 @@ export async function updateCitationColumnFromRefresh(
   result: RefreshResponseData,
 ): Promise<void> {
   const documentId = normalizeDocumentId(request.documentId);
-  const state = getOrCreateCitedItemsSearchState(documentId);
+  // The Word/WPS integrations send a placeholder when no document is active.
+  // It has no collection-tree row, so a preview state for it would be pure
+  // session growth; drop a stale one if it exists.
+  if (!documentId || isPlaceholderDocumentId(documentId)) {
+    if (documentId) {
+      citedItemsSearches.delete(documentId);
+    }
+    return;
+  }
+
+  stateEvicted = false;
+  protectedDocumentId = documentId;
+  let state: CitedItemsSearchState;
+  try {
+    state = getOrCreateCitedItemsSearchState(documentId);
+  } finally {
+    protectedDocumentId = null;
+  }
+  const evictedThisRefresh = stateEvicted;
+  stateEvicted = false;
   const previousLibraryID = state.libraryID;
 
   state.searchName = getCitedItemsSearchLabel(documentId);
@@ -168,9 +223,50 @@ export async function updateCitationColumnFromRefresh(
   );
   state.itemIDs = Array.from(state.itemData.keys());
 
+  if (state.itemIDs.length === 0) {
+    // Nothing to show: keeping an empty state would pin a tree row (and its
+    // preview bookkeeping) for a document that cites nothing.
+    citedItemsSearches.delete(documentId);
+    stateEvicted = false;
+    await refreshOpenTrees(true);
+    reportStateCapacity();
+    return;
+  }
+
   syncSearchForState(state);
-  // A row lives under its library, so a document that moved needs the old one gone.
-  await refreshOpenTrees(state.libraryID !== previousLibraryID);
+  // A row lives under its library, so a document that moved needs the old one
+  // gone; a document whose state was just evicted needs its row removed too.
+  const needsTreeReload =
+    state.libraryID !== previousLibraryID || evictedThisRefresh;
+  await refreshOpenTrees(needsTreeReload);
+  reportStateCapacity();
+}
+
+/** Log once when all remaining preview states are in use and eviction stalls. */
+function reportStateCapacity(): void {
+  if (citedItemsSearches.size <= CITED_ITEMS_SEARCH_MAX_ENTRIES) {
+    overflowWarned = false;
+    return;
+  }
+  if (overflowWarned) {
+    return;
+  }
+  overflowWarned = true;
+  log.warn(
+    `Citation previews hold ${citedItemsSearches.size} documents; the in-use rows are protected from eviction`,
+  );
+}
+
+/** Whether a document's injected row is selected in any main window. */
+function isCitationStateSelected(documentId: string): boolean {
+  const rowID = getCitedItemsRowID(documentId);
+  for (const win of Zotero.getMainWindows()) {
+    const view = getZoteroPane(win)?.collectionsView;
+    if (view && view.selectedTreeRow?.id === rowID) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Splice one row per matching document after the rows the original produced. */
