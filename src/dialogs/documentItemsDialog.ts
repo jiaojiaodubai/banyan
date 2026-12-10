@@ -16,6 +16,7 @@ import {
   activateSingletonDialog,
   findWindowByName,
   openDialogWindow,
+  settleWhenDialogCloses,
   unwrapDialogIO,
 } from "../utils/window";
 
@@ -87,7 +88,21 @@ export async function openDocumentItemsRepairDialog(
 
   const url = `chrome://${addon.data.config.addonRef}/content/documentItemsDialog.xhtml`;
 
-  openDialogWindow(url, "resizable", io, DOCUMENT_ITEMS_DIALOG_NAME);
+  const win = openDialogWindow(
+    url,
+    "resizable",
+    io,
+    DOCUMENT_ITEMS_DIALOG_NAME,
+  );
+
+  // Belt-and-braces for the request: if the dialog page cannot settle (script
+  // load failure, crash before its own unload hook runs), a real window close
+  // must still resolve the opener instead of leaving the word processor
+  // waiting forever. `Promise` resolution is idempotent, so the normal path
+  // that already resolved from the page is unaffected.
+  settleWhenDialogCloses(win, DOCUMENT_ITEMS_DIALOG_NAME, () => {
+    io.deferred.resolve(null);
+  });
 
   try {
     return await promise;

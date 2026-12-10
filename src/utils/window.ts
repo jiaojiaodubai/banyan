@@ -94,6 +94,50 @@ export function openDialogWindow<T extends object>(
 }
 
 /**
+ * The window surface `settleWhenDialogCloses()` needs; a real `Window` fits.
+ * Kept structural so the watcher can be unit-tested without a chrome window.
+ */
+export type DialogCloseWatchWindow = {
+  closed?: boolean;
+  document?: { documentElement?: { id?: string } | null } | null;
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+};
+
+/**
+ * Settle a dialog's opener when the dialog window really closes.
+ *
+ * `Services.ww.openWindow` returns while the new window still shows its
+ * initial `about:blank`; navigating to the dialog unloads that throwaway
+ * document. An unload before the dialog document is in place must not settle
+ * the opener: the dialog is still loading, and the caller would continue while
+ * the window stays on screen. The dialog document is recognized by its
+ * `<html id>`; a window that is already closing without ever having reached
+ * that document is settled anyway so the opener cannot wait forever.
+ */
+export function settleWhenDialogCloses(
+  win: DialogCloseWatchWindow,
+  dialogDocumentId: string,
+  settle: () => void,
+): void {
+  const onUnload = (): void => {
+    const dialogDocumentLoaded =
+      win.document?.documentElement?.id === dialogDocumentId;
+    if (!dialogDocumentLoaded && !win.closed) {
+      // `about:blank` unload during navigation. `{ once: true }` removed the
+      // listener, so arm it again for the real dialog document.
+      win.addEventListener("unload", onUnload, { once: true });
+      return;
+    }
+    settle();
+  };
+  win.addEventListener("unload", onUnload, { once: true });
+}
+
+/**
  * Read a dialog's IO out of `window.arguments[0]`. `openMainWindowDialog`
  * passes the IO itself and `openDialogWindow` wraps it, so both shapes are
  * accepted; returns null for anything else.
