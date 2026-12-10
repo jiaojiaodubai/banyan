@@ -37,7 +37,7 @@ Banyan 已为所有端点启用 CORS 支持。服务端响应会自动附加以�
 
 除 `/banyan/hello` 为公开端点外，所有端点均需鉴权。鉴权按以下优先级进行：
 
-1. **速率限制**：按 `Origin + Path` 或 `X-Banyan-Client + Path` 计数，每 10 秒窗口最多 80 次请求。超限返回 `429`。
+1. **速率限制**：按 `Origin + Path` 或内置客户端名 `+ Path` 计数，每 10 秒窗口最多 80 次请求。超限返回 `429`。未在速率限制白名单内的 `X-Banyan-Client` 值共享同一个桶（`client:anonymous`），因此自定义客户端名不会获得独立的配额。
 2. **公共 Header 检查**：必须同时提供 `Zotero-Allowed-Request: 1` 和非空 `X-Banyan-Client`，否则返回 `403`。
 3. **无 Origin 的原生客户端**：仅允许内置白名单中的 `Banyan for Agent`、`Banyan for Word VBA`、`Banyan for WPS`，无需 Token 或用户配对。
 4. **有 Origin 的浏览器客户端**：
@@ -118,4 +118,9 @@ async function addOrEditCitation(base: string) {
 ### 传输与超时
 
 - 默认无流式数据，建议客户端设置 30–60 秒请求超时，超时后提示用户重试。
-- 服务端请求体上限为 **20 MB**（`Content-Length` 超过则返回 `413`）。客户端无需自行截断。
+- 请求体上限按来源分级，`Content-Length` 超过则返回 `413`（在读取请求体之前判定）：
+  - 已配对来源与内置原生客户端：**20 MB**；
+  - 其他所有来源（未信任的 Origin、未知客户端名、缺少 `Zotero-Allowed-Request`）：
+    **256 KiB**。超过这个体积的首次请求会直接收到 `413`，不会弹出配对提示，所以集成方
+    应先在较小请求上完成配对，再发送大体积请求。
+- 服务端仍会完整缓冲并解析被接受的请求体，客户端应自行把单次请求控制在必要的最小体积。

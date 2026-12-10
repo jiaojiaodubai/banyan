@@ -28,9 +28,22 @@ type BanyanRequestHandlerThis = {
   _requestFinished(responseBody: string, options?: unknown): void;
 };
 
+/** What the patched `_bodyData` can see before the host reads the body. */
+export type BodyLimitRequest = {
+  pathname?: string;
+  origin?: string;
+  headers?: Record<string, string>;
+};
+
 type CORSOptions = {
   rootPath: string;
-  maxJsonBodyBytes: number;
+  /**
+   * Largest body accepted for a request, decided from its headers before the
+   * host buffers it. Requests from untrusted peers must get a small limit so a
+   * web page cannot make Zotero allocate and parse megabytes only to receive
+   * a 403 afterwards.
+   */
+  resolveBodyLimit: (request: BodyLimitRequest) => number;
   getHeader: (
     headers: Record<string, string> | undefined,
     name: string,
@@ -64,7 +77,7 @@ function normalizeResponseHeaders(
  * Monkey-patch Zotero.Server.RequestHandler to add CORS headers for Banyan endpoints.
  */
 export function enableBanyanCORS(options: CORSOptions): void {
-  const { rootPath, maxJsonBodyBytes, getHeader, responseError } = options;
+  const { rootPath, resolveBodyLimit, getHeader, responseError } = options;
   // @ts-expect-error Accessing internal Zotero.Server.RequestHandler
   const RequestHandler = Zotero.Server.RequestHandler as {
     prototype: BanyanPatchedRequestHandlerPrototype;
@@ -80,21 +93,31 @@ export function enableBanyanCORS(options: CORSOptions): void {
   proto.__banyanOriginalBodyData__ = originalBodyData;
 
   proto._bodyData = function (this: BanyanRequestHandlerThis) {
-    if (
-      this.pathname?.startsWith(`/${rootPath}/`) &&
-      typeof this.bodyLength === "number" &&
-      this.bodyLength > maxJsonBodyBytes
-    ) {
-      this._requestFinished(
-        this._generateResponse(
-          413,
-          "application/json",
-          JSON.stringify(
-            responseError<HttpPath>("http_413", "Request body is too large"),
+    if (this.pathname?.startsWith(`/${rootPath}/`)) {
+      // This runs before the host reads the body, outside any request-level
+      // `try`: a throw here would leave the request unanswered. A damaged
+      // preference falls back to the smallest limit instead.
+      let maxJsonBodyBytes: number;
+      try {
+        maxJsonBodyBytes = resolveBodyLimit(this);
+      } catch {
+        maxJsonBodyBytes = 0;
+      }
+      if (
+        typeof this.bodyLength === "number" &&
+        this.bodyLength > maxJsonBodyBytes
+      ) {
+        this._requestFinished(
+          this._generateResponse(
+            413,
+            "application/json",
+            JSON.stringify(
+              responseError<HttpPath>("http_413", "Request body is too large"),
+            ),
           ),
-        ),
-      );
-      return;
+        );
+        return;
+      }
     }
 
     return originalBodyData.call(this);
