@@ -1,5 +1,9 @@
 import { assert } from "chai";
 import type { CitationContext, IntextCitation } from "@banyan/core/types/style";
+import {
+  CITED_ITEMS_SEARCH_MAX_ENTRIES,
+  isPlaceholderDocumentId,
+} from "../src/utils/citedItemsSearch";
 
 type StubRef = { libraryID?: number; id?: number; name?: string };
 
@@ -278,8 +282,38 @@ const DOCUMENT_ID = "C:\\docs\\Draft.docx";
 const SECOND_DOCUMENT_ID = "C:\\docs\\Chapter 01.odt";
 const CITED_ROW_ID = `banyanCited:${DOCUMENT_ID}`;
 
+function documentPath(index: number): string {
+  return `C:\\docs\\Doc-${String(index).padStart(2, "0")}.docx`;
+}
+
+function itemIDForDocument(index: number): number {
+  return 1000 + index;
+}
+
+function citedRowID(documentId: string): string {
+  return `banyanCited:${documentId}`;
+}
+
 describe("cited-items rows in the collections tree", function () {
   let module: typeof import("../src/modules/citedItemsSearch");
+
+  async function refreshDocument(index: number): Promise<void> {
+    const context = createContext(
+      `ctx-doc-${index}`,
+      String(itemIDForDocument(index)),
+    );
+    await module.updateCitationColumnFromRefresh(
+      { documentId: documentPath(index), contexts: [context] },
+      {
+        citations: [createCitation(context, `(Citing ${index})`)],
+        bibliography: [],
+      },
+    );
+  }
+
+  function getDataProvider(state: StubState): (item: { id: number }) => string {
+    return state.column?.dataProvider as (item: { id: number }) => string;
+  }
 
   before(async function () {
     createStubState();
@@ -487,6 +521,149 @@ describe("cited-items rows in the collections tree", function () {
       assert.include(cell.innerHTML, "(Smith, 2024)");
       assert.include(cell.innerHTML, "(Smith, 2025)");
       assert.equal(cell.title, "(Smith, 2024)  (Smith, 2025)");
+    });
+  });
+
+  describe("placeholder and empty documents", function () {
+    let state: StubState;
+
+    beforeEach(function () {
+      state = createStubState();
+      module.registerCitationColumn();
+    });
+
+    afterEach(function () {
+      module.cleanupCitationColumn();
+    });
+
+    it("recognises the placeholder ids the integrations send", function () {
+      assert.isTrue(isPlaceholderDocumentId("__no_document__"));
+      assert.isTrue(isPlaceholderDocumentId(" __unnamed__ "));
+      assert.isFalse(isPlaceholderDocumentId(DOCUMENT_ID));
+    });
+
+    it("does not keep a preview state for a placeholder id", async function () {
+      const context = createContext("ctx-1", "101");
+      const result = {
+        citations: [createCitation(context, "(Smith, 2024)")],
+        bibliography: [],
+      };
+
+      await module.updateCitationColumnFromRefresh(
+        { documentId: "__no_document__", contexts: [context] },
+        result,
+      );
+      await module.updateCitationColumnFromRefresh(
+        { documentId: "__unnamed__", contexts: [context] },
+        result,
+      );
+
+      // A placeholder has no tree row, so nothing is rebuilt and the column
+      // never reports its preview.
+      assert.equal(state.view.reloadCount, 0);
+      assert.equal(state.itemsView.refreshCount, 0);
+      assert.equal(getDataProvider(state)({ id: 101 }), "");
+    });
+
+    it("drops a document state whose preview becomes empty", async function () {
+      // Fill the entry limit; the first document is the oldest afterwards.
+      for (let index = 0; index < CITED_ITEMS_SEARCH_MAX_ENTRIES; index += 1) {
+        await refreshDocument(index);
+      }
+
+      // The first document now cites nothing: its slot must be released, so
+      // adding one more document fits without evicting the second document.
+      const emptyContext = createContext("ctx-empty", "101");
+      await module.updateCitationColumnFromRefresh(
+        { documentId: documentPath(0), contexts: [emptyContext] },
+        { citations: [], bibliography: [] },
+      );
+      await refreshDocument(CITED_ITEMS_SEARCH_MAX_ENTRIES);
+
+      assert.equal(
+        getDataProvider(state)({ id: itemIDForDocument(1) }),
+        "(Citing 1)",
+        "removing the empty state must free its slot instead of forcing an eviction",
+      );
+      assert.isFalse(
+        state.view.getRowIndexByID(citedRowID(documentPath(0))),
+        "the document that cites nothing keeps no row",
+      );
+    });
+  });
+
+  describe("preview retention", function () {
+    let state: StubState;
+
+    beforeEach(function () {
+      state = createStubState();
+      module.registerCitationColumn();
+    });
+
+    afterEach(function () {
+      module.cleanupCitationColumn();
+    });
+
+    it("keeps previews for at most the entry limit", async function () {
+      const count = CITED_ITEMS_SEARCH_MAX_ENTRIES + 1;
+      for (let index = 0; index < count; index += 1) {
+        await refreshDocument(index);
+      }
+
+      const documentRows = state.view.rows.filter((row) =>
+        row.id.startsWith("banyanCited:"),
+      );
+      assert.lengthOf(documentRows, CITED_ITEMS_SEARCH_MAX_ENTRIES);
+      assert.isFalse(
+        state.view.getRowIndexByID(citedRowID(documentPath(0))),
+        "the least recently refreshed document loses its row",
+      );
+      assert.isNotFalse(
+        state.view.getRowIndexByID(
+          citedRowID(documentPath(CITED_ITEMS_SEARCH_MAX_ENTRIES)),
+        ),
+      );
+
+      const dataProvider = getDataProvider(state);
+      assert.equal(
+        dataProvider({ id: itemIDForDocument(0) }),
+        "",
+        "the evicted document's preview must be released",
+      );
+      assert.equal(
+        dataProvider({
+          id: itemIDForDocument(CITED_ITEMS_SEARCH_MAX_ENTRIES),
+        }),
+        `(Citing ${CITED_ITEMS_SEARCH_MAX_ENTRIES})`,
+      );
+    });
+
+    it("evicts another document instead of the selected one", async function () {
+      await refreshDocument(0);
+      const selectedIndex = state.view.getRowIndexByID(
+        citedRowID(documentPath(0)),
+      );
+      assert.isNotFalse(selectedIndex);
+      state.view.selectedTreeRow = state.view.getRow(selectedIndex as number);
+
+      for (let index = 1; index <= CITED_ITEMS_SEARCH_MAX_ENTRIES; index += 1) {
+        await refreshDocument(index);
+      }
+
+      const dataProvider = getDataProvider(state);
+      assert.equal(
+        dataProvider({ id: itemIDForDocument(0) }),
+        "(Citing 0)",
+        "the selected document's preview must stay resident",
+      );
+      assert.equal(
+        dataProvider({ id: itemIDForDocument(1) }),
+        "",
+        "the next oldest document is evicted instead",
+      );
+      assert.isNotFalse(
+        state.view.getRowIndexByID(citedRowID(documentPath(0))),
+      );
     });
   });
 });
