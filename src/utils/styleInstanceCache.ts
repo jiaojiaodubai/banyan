@@ -29,4 +29,23 @@ export class StyleInstanceCache<T> {
   set(styleId: string, instance: T, epoch: number): void {
     this.entries.set(styleId, { instance, epoch });
   }
+
+  /**
+   * Drop one cached instance.
+   *
+   * The epoch only makes a stale instance unusable; it cannot reclaim it when
+   * nobody reads that style again. Deleted and re-indexed styles must drop
+   * their sandbox explicitly, otherwise the entry (a whole realm plus compiled
+   * core utilities) stays until the window closes.
+   *
+   * @returns whether an entry was present.
+   */
+  delete(styleId: string): boolean {
+    return this.entries.delete(styleId);
+  }
+
+  /** Drop every cached instance (index reset, shutdown). */
+  clear(): void {
+    this.entries.clear();
+  }
 }

@@ -3,6 +3,7 @@ import {
   parseStyleUpdatedTime,
   pickStyleDuplicateKeeper,
   pickStyleFilename,
+  planStyleLoad,
   resolveStyleWriteTarget,
   type StyleFileRecord,
   type StyleWriteTargetIO,
@@ -166,6 +167,61 @@ describe("style files", function () {
       assert.equal(parseStyleUpdatedTime(undefined), 0);
       assert.equal(parseStyleUpdatedTime(""), 0);
       assert.equal(parseStyleUpdatedTime("not a date"), 0);
+    });
+  });
+
+  describe("load planning", function () {
+    const indexedRecord: StyleFileRecord = {
+      id: "existing-style",
+      filename: "existing-style.js",
+      path: "/styles/existing-style.js",
+      updated: 1,
+    };
+
+    it("reuses the index for unchanged filenames without a reset", function () {
+      const plan = planStyleLoad(
+        ["existing-style.js", "new-style.js"],
+        new Map([[indexedRecord.filename, indexedRecord]]),
+        false,
+      );
+
+      assert.deepEqual(plan, [
+        { filename: "existing-style.js", indexed: indexedRecord },
+        { filename: "new-style.js", indexed: undefined },
+      ]);
+    });
+
+    it("parses every file on a reset", function () {
+      const plan = planStyleLoad(
+        ["existing-style.js"],
+        new Map([[indexedRecord.filename, indexedRecord]]),
+        true,
+      );
+
+      assert.deepEqual(plan, [
+        { filename: "existing-style.js", indexed: undefined },
+      ]);
+    });
+
+    it("parses a renamed file even though its id may be indexed", function () {
+      const plan = planStyleLoad(
+        ["renamed-style.js"],
+        new Map([[indexedRecord.filename, indexedRecord]]),
+        false,
+      );
+
+      assert.deepEqual(plan, [
+        { filename: "renamed-style.js", indexed: undefined },
+      ]);
+    });
+
+    it("keeps the scan order of the directory", function () {
+      const plan = planStyleLoad(["b.js", "a.js"], new Map(), false);
+
+      assert.deepEqual(
+        plan.map((entry) => entry.filename),
+        ["b.js", "a.js"],
+      );
     });
   });
 });

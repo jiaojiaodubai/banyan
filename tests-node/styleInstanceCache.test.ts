@@ -44,4 +44,39 @@ describe("style instance cache", function () {
     assert.strictEqual(cache.get("style-a", 2), second);
     assert.isUndefined(cache.get("style-a", 1));
   });
+
+  it("drops a deleted style under any epoch", function () {
+    const cache = new StyleInstanceCache<{ label: string }>();
+    cache.set("style-a", instance("style-a"), 3);
+
+    assert.isTrue(cache.delete("style-a"));
+    assert.isUndefined(
+      cache.get("style-a", 3),
+      "a deleted style must not be served from the cache",
+    );
+    assert.isUndefined(
+      cache.get("style-a", 4),
+      "a later epoch must not resurrect the instance either",
+    );
+  });
+
+  it("reports whether delete removed an entry", function () {
+    const cache = new StyleInstanceCache<{ label: string }>();
+    cache.set("style-a", instance("style-a"), 1);
+
+    assert.isTrue(cache.delete("style-a"));
+    assert.isFalse(cache.delete("style-a"), "deleting twice is a no-op");
+    assert.isFalse(cache.delete("never-cached"));
+  });
+
+  it("clears every cached instance", function () {
+    const cache = new StyleInstanceCache<{ label: string }>();
+    cache.set("style-a", instance("style-a"), 1);
+    cache.set("style-b", instance("style-b"), 1);
+
+    cache.clear();
+
+    assert.isUndefined(cache.get("style-a", 1));
+    assert.isUndefined(cache.get("style-b", 1));
+  });
 });
