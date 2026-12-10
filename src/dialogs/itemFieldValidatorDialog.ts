@@ -1,3 +1,8 @@
+/*
+ * memory: allow-module-map -- this file is its own window bundle, so
+ * `reportsByItemID` lives exactly as long as the open dialog; every load
+ * replaces the map instead of accumulating into it.
+ */
 import type {
   ColumnOptions,
   VirtualizedTableHelper,

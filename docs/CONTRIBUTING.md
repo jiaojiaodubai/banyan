@@ -7,8 +7,9 @@
 
 ## 开发环境
 
-- Node.js 22.13 以上的 22.x，或 Node.js 24 及以上版本，以及
-  [pnpm](https://pnpm.io/)；CI 使用 Node.js 24。
+- Node.js 24 及以上版本（CI 使用 Node.js 24；本地 Node 26 也已验证），以及
+  [pnpm](https://pnpm.io/)。Node 22 缺少 `DisposableStack` 等显式资源管理全局与原生
+  `using`，只作为不含这些特性的兼容运行环境，不作为测试基线。
 - Zotero beta，用于本地开发和真实宿主验收。插件声明的运行时最低版本以
   `addon/manifest.json` 为准；旧版本不属于持续验证目标。
 - Git，用于管理 Word 和 WPS 前端子模块。
@@ -77,17 +78,20 @@ Zotero 测试需要配置 `.env` 或环境变量中的 `ZOTERO_PLUGIN_ZOTERO_BIN
 
 ## 测试
 
-| 测试层        | 命令                | 适用范围                                 |
-| ------------- | ------------------- | ---------------------------------------- |
-| Node.js       | `pnpm test:node`    | 解析、选择、校验、纯函数和样式 lint      |
-| Zotero 进程内 | `pnpm test`         | Gecko 沙箱、宿主 API、窗口生命周期       |
-| 提交前        | `pnpm test:dev`     | lint、Node 与非监听 Zotero 开发测试      |
-| 发布前        | `pnpm test:release` | 重新构建、生产 XPI 启动和发布凭据验证    |
-| 真实 GUI      | 本地手动验收记录    | 原生窗口、焦点、剪贴板、菜单、设置和迁移 |
+| 测试层            | 命令                          | 适用范围                                                                       |
+| ----------------- | ----------------------------- | ------------------------------------------------------------------------------ |
+| Node.js           | `pnpm test:node`              | 解析、选择、校验、纯函数和样式 lint                                            |
+| Zotero 进程内     | `pnpm test`                   | Gecko 沙箱、宿主 API、窗口生命周期                                             |
+| 泄漏/生命周期回归 | `pnpm test:node`、`pnpm test` | tests-node 做监听/定时器对称性，test/ 做宿主泄漏断言；GUI 只人工诊断，不作门禁 |
+| 提交前            | `pnpm test:dev`               | lint、Node 与非监听 Zotero 开发测试                                            |
+| 发布前            | `pnpm test:release`           | 重新构建、生产 XPI 启动和发布凭据验证                                          |
+| 真实 GUI          | 本地手动验收记录              | 原生窗口、焦点、剪贴板、菜单、设置和迁移                                       |
 
 测试应覆盖本次修改影响的行为。核心契约测试用于验证核心 API；插件运行时测试验证
 Gecko 适配；真实 GUI 验收用于确认自动化测试无法证明的宿主交互。真实 GUI 的执行结果
-记录在 issue、PR 或验收记录中，不写入测试规范。
+记录在 issue、PR 或验收记录中，不写入测试规范。资源生命周期的回归断言（监听/observer
+对称性、窗口关闭后无宿主泄漏、请求与子进程回收）使用确定性计数而非 GC 或字节阈值，
+配方见 [RESOURCE_LIFECYCLE.md §6](RESOURCE_LIFECYCLE.md#6-测试策略与断言配方)。
 
 修改字处理器前端时，应在对应子模块中开发和验证：
 

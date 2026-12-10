@@ -28,6 +28,7 @@ task. Detailed rules live in those documents so this file stays small and high-s
 | Editing code (style, logging, types, lint, UI copy)   | [CODING_CONVENTIONS.md](docs/CODING_CONVENTIONS.md)                                             |
 | Workflow, fix placement, commits, history, validation | [DEVELOPMENT_PRINCIPLES.md](docs/DEVELOPMENT_PRINCIPLES.md)                                     |
 | Zotero host/realm/window contracts                    | [HOST_OBLIGATIONS.md](docs/HOST_OBLIGATIONS.md)                                                 |
+| Resource lifecycle, listener/observer/window cleanup  | [RESOURCE_LIFECYCLE.md](docs/RESOURCE_LIFECYCLE.md)                                             |
 | Test strategy and real-GUI validation                 | [CONTRIBUTING.md §测试](docs/CONTRIBUTING.md#测试)                                              |
 | Release, tags, submodules                             | [Release Workflow](docs/Release%20Workflow.MD)                                                  |
 | Persistent incident or architecture decision          | [INCIDENT-REVIEW.md](docs/templates/INCIDENT-REVIEW.md)                                         |

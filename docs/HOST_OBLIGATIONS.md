@@ -125,3 +125,24 @@ window/bundle。窗口关闭后实例的执行上下文已经不可用：`genera
   丢弃自己的实例，下一次读取时从文件重建。
 - 对话框只需要可序列化数据时，优先走主窗口 API；不要把对话框内创建的实例交给主窗口。
 - 模态窗口关闭前要完成它发起的沙箱运行，不要依赖关闭后的 window realm 继续执行。
+
+## 资源生命周期契约
+
+窗口、通知器、请求、子进程和宿主缓存对象都必须在创建它的 owner 销毁时释放；宿主只对
+少数按 `pluginID` 注册的功能（自定义列、item pane section）自动清理，其余 API 没有 owner
+跟踪。实现规则、`ResourceScope` 用法与测试配方见
+[RESOURCE_LIFECYCLE.md](RESOURCE_LIFECYCLE.md)；下表把 owner 与验证证据映射到本文件的宿主
+契约。
+
+| 资源                                                    | owner（创建点）              | 释放点                                                                       | 验证证据                                                                                                              |
+| ------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 主窗口 `document`/`window` 监听、窗口全局对象           | 主窗口（`onMainWindowLoad`） | `onMainWindowUnload`；`onShutdown` 遍历 `Zotero.getMainWindows()` 兜底       | `test/`：监听对称性 delta、`isObjectLeakingWindow`；真实 GUI：禁用/启用 ×10 后 `Notifier.getLeakedObserverIDs()` 为空 |
+| 插件级 Notifier/Prefs observer、HTTP server、模块级缓存 | 插件（`onStartup`）          | `onShutdown`                                                                 | `test/`：Notifier/Prefs 泄漏列表相对基线无新增；真实 GUI：关闭/停用后 Debug 输出无 "belongs to leaked window"         |
+| 对话框宿主树与 observer、surrogate item                 | 对话框窗口（打开时）         | 该窗口 `unload`（必须在首个 `await` 之前注册）；surrogate item 同时 `unload` | `test/`：init 期间关窗后 opener promise 结算、泄漏列表无新增；`Zotero.Items.get(fakeId)` 为 `false`                   |
+| HTTP 请求 body、限流桶、连接流                          | 请求（endpoint 入口）        | 响应写出/错误/断连；鉴权与体积上限放在读 body 之前                           | `tests-node/`：未信任来源在读体前被拒（spy 断言 body 未读）；真实 GUI：近 20 MB 请求的峰值观察                        |
+| 延迟打开的窗口/进度窗                                   | 打开方（`open()`）           | `close()`/`shutdown`，并取消挂起的延迟定时器                                 | `tests-node/`：fake clock 下无 pending timer；真实 GUI：操作结束后无残留进度窗                                        |
+| 子进程（ESLint 等）、代理流                             | 发起窗口/连接                | 超时、kill、关窗、`onShutdown`；建连失败逐个关闭已打开流                     | `tests-node/`：注入 spawn + fake clock 断言超时后 kill；真实 GUI：关窗后任务管理器无残留 node 进程                    |
+| 宿主缓存对象（`Zotero.Items.registerObject`）           | 创建它的对话框               | 对话框 `unload` / 重刷前 `Zotero.Items.unload(ids)`                          | `test/`：关闭后 `Zotero.Items.get(2_000_000_000 + i)` 为 `false`                                                      |
+
+跨 realm 的可执行对象仍适用上一节：缓存留在创建它的 bundle，共享索引只保存可序列化元数据；
+窗口关闭后不得再把该窗口创建的实例交给其他窗口。
