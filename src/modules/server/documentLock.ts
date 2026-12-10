@@ -1,3 +1,8 @@
+/*
+ * memory: allow-module-map -- one promise slot per in-flight document/style,
+ * and release()/the watchdog deletes the slot for its own key. The maps are
+ * passed to the lock helpers, so the check cannot see the `.delete()`.
+ */
 import { getPref } from "../../utils/prefs";
 import { createLogger } from "../../utils/logger";
 

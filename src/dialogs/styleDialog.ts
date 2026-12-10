@@ -1,3 +1,7 @@
+/*
+ * memory: allow-module-map -- this file is its own window bundle, so `drafts`
+ * lives exactly as long as the open dialog and is released with it.
+ */
 import { VirtualizedTableHelper } from "zotero-plugin-toolkit";
 import { config } from "../../package.json";
 import { getStyleOptionState, promptImportStyle } from "../modules/styles";
