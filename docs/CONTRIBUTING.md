@@ -10,6 +10,29 @@
 - Node.js 24 及以上版本（CI 使用 Node.js 24；本地 Node 26 也已验证），以及
   [pnpm](https://pnpm.io/)。Node 22 缺少 `DisposableStack` 等显式资源管理全局与原生
   `using`，只作为不含这些特性的兼容运行环境，不作为测试基线。
+
+### Zotero 平台版本
+
+Zotero 的大版本对应固定的 Mozilla 平台。构建目标（`zotero-plugin.config.ts` 的 esbuild
+`target`）取 `addon/manifest.json` 中 `strict_min_version` 所在平台的 Firefox 版本；
+提高最低支持版本时，同一次改动里更新 manifest 与构建目标。
+
+| Zotero | Firefox | 依据                                       |
+| ------ | ------- | ------------------------------------------ |
+| 7      | 115     | Zotero 8 的平台变更从 Firefox 115 起       |
+| 8      | 140     | Zotero 8 升级到 Firefox 140                |
+| 9      | 140     | Zotero 9 无平台变更，沿用 Firefox 140      |
+| 10     | 140     | Zotero 10 沿用 Zotero 9 的 Firefox 140 ESR |
+| 11     | 153     | Zotero 11 覆盖 Firefox 140–153             |
+
+当前 `strict_min_version` 为 `8.0`，因此构建目标是 `firefox140`。
+
+来源：[Zotero 7](https://www.zotero.org/support/dev/zotero_7_for_developers)、
+[Zotero 8](https://www.zotero.org/support/dev/zotero_8_for_developers)、
+[Zotero 9](https://www.zotero.org/support/dev/zotero_9_for_developers)、
+[Zotero 10](https://www.zotero.org/support/dev/zotero_10_for_developers)、
+[Zotero 11](https://www.zotero.org/support/dev/zotero_11_for_developers)。
+
 - Zotero beta，用于本地开发和真实宿主验收。插件声明的运行时最低版本以
   `addon/manifest.json` 为准；旧版本不属于持续验证目标。
 - Git，用于管理 Word 和 WPS 前端子模块。
