@@ -133,10 +133,9 @@ async function init(): Promise<void> {
   其 Mozilla 平台为 Firefox 140；显式资源管理（`using`、`await using`、`Symbol.dispose`、
   `DisposableStack`、`SuppressedError`）自 Firefox 134 起可用，因此在**受支持的宿主上
   运行时一定存在**（当前 Zotero 11 / Firefox 153 已实测）。
-- 构建链：esbuild 的 target 仍是 `firefox115`，会把 `using` 降级为基于 `Symbol.dispose`
-  的 try/finally 辅助函数；`DisposableStack` 不会被 polyfill，依赖宿主全局。因此采用
-  `using` 不要求先改构建目标；若以后把 target 提到 `firefox140` 转为原生语法，需按新的
-  最低宿主版本重新验证。
+- 构建 target：取 `addon/manifest.json` 的 `strict_min_version` 所在平台的 Firefox 版本
+  （[Zotero → Firefox 映射](CONTRIBUTING.md#zotero-平台版本)）。当前最低版本是 Zotero 8，
+  对应 `firefox140`；提高最低版本时同一次改动里更新 target。
 - 测试环境：CI 与推荐的测试基线是 **Node 24+**；本地 Node 24.24 与 26.13 实测均有原生
   `using`、`DisposableStack`、`AsyncDisposableStack`、`SuppressedError`，`pnpm test:node`
   在两者上均通过。Node 22 有 `Symbol.dispose` 但没有 stack 类、也没有原生 `using`

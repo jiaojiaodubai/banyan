@@ -39,7 +39,7 @@ export default defineConfig({
           __env__: JSON.stringify(runtimeEnvironment),
         },
         bundle: true,
-        target: "firefox115",
+        target: "firefox140",
         outfile: `.scaffold/build/addon/content/scripts/${pkg.config.addonRef}.js`,
       },
       // Build dialog window scripts (exclude development-only helpers)
@@ -89,7 +89,7 @@ export default defineConfig({
           __env__: JSON.stringify(runtimeEnvironment),
         },
         bundle: true,
-        target: "firefox115",
+        target: "firefox140",
         outdir: ".scaffold/build/addon/content/scripts",
         entryNames: "[name]",
       },
