@@ -5,6 +5,58 @@ Maintained by `pnpm changelog` (changelogen). Before a release, edit the
 top section as needed; `pnpm release` will then cut the version.
 -->
 
+## v0.6.0-beta.3 (2026-12-12)
+
+[compare changes](https://github.com/jiaojiaodubai/banyan/compare/v0.6.0-beta.2...v0.6.0-beta.3)
+
+### 🚀 Enhancements
+
+- **integrations:** Keep installed Word/WPS front-ends in step with the bundled
+  artifacts at startup. The plugin hashes an already-installed front-end
+  against the build-generated `integration-manifest.json` and re-installs it
+  when the bytes differ, so upgrades also repair installs left behind by a
+  release whose bundle shared the current version number. Front-ends that were
+  never installed stay absent; installing remains an explicit choice.
+- **utils:** Add resource ownership primitives for scoped cleanup of listeners,
+  observers and windows.
+
+### 🩹 Fixes
+
+- **hooks:** Release main-window listeners on shutdown.
+- **document items:** Settle the repair dialog and release its surrogate items.
+- **preferences:** Keep one style table per pane and preserve the selection
+  across rebuilds.
+- **cited items:** Bound the per-document citation preview state.
+- **styles:** Keep the executable style cache and the load plan consistent.
+- **server:** Reject oversized request bodies and bound per-request state.
+- **proxy:** Roll back half-opened proxy streams.
+- **progress bar:** Cancel pending window opens and track every window.
+- **style editor:** Bound and cancel lint passes that outlive their window.
+
+### 🔧 Submodules
+
+- Pin the gated Word/WPS submodule commits. The 1.3.1 template and 1.2.1
+  add-in fixes (template compile error, removed document-items entry, restored
+  WPS UI pages) are documented in each submodule's `CHANGELOG.md`.
+
+### 📖 Documentation
+
+- **lifecycle:** Add the resource-lifecycle guide and enforce its patterns.
+
+### 📦 Build
+
+- Target the Firefox platform of the minimum Zotero version.
+
+### 🧪 Tests
+
+- Add release gates for both front-ends: Word compiles the whole VBA project,
+  checks the committed dotm against its sources and covers every ribbon action
+  with the test suites; WPS checks the built bundle's completeness (including
+  the UI entry pages), ribbon wiring and the feature matrix.
+- Add `pnpm verify:integrations` (local bundle acceptance) and
+  `pnpm verify:release-assets <tag>` (published XPI vs. local artifacts); CI
+  runs both during a release.
+
 ## v0.6.0-beta.2 (2026-12-06)
 
 [compare changes](https://github.com/jiaojiaodubai/banyan/compare/v0.6.0-beta.1...v0.6.0-beta.2)
