@@ -59,6 +59,9 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 const temp = await mkdtemp(path.join(os.tmpdir(), "banyan-prod-test-"));
 const profile = path.join(temp, "profile");
 const data = path.join(temp, "data");
+const isolatedHome = path.join(temp, "home");
+const isolatedAppData = path.join(temp, "appdata");
+const isolatedLocalAppData = path.join(temp, "localappdata");
 const resultPath = path.join(data, "banyan-prod-result.json");
 const installedXpi = path.join(profile, "extensions", `${addonID}.xpi`);
 const execFileAsync = promisify(execFile);
@@ -104,6 +107,13 @@ try {
   await mkdir(path.join(profile, "extensions"), { recursive: true });
   await mkdir(path.join(data, "banyan"), { recursive: true });
   await mkdir(path.join(temp, "tmp"));
+  for (const directory of [
+    isolatedHome,
+    isolatedAppData,
+    isolatedLocalAppData,
+  ]) {
+    await mkdir(directory, { recursive: true });
+  }
   await mkdir(path.dirname(logPath), { recursive: true });
   await copyFile(xpi, installedXpi);
   if ((await hash(installedXpi)) !== originalHash)
@@ -171,7 +181,19 @@ try {
       {
         detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"],
-        env: { ...process.env, TMPDIR: tempEnv, TMP: tempEnv, TEMP: tempEnv },
+        // The plugin's startup `integrations:sync` resolves the WPS/Word
+        // install directories from HOME/USERPROFILE/APPDATA/LOCALAPPDATA.
+        // Keep this clean-profile run away from real installed front-ends.
+        env: {
+          ...process.env,
+          TMPDIR: tempEnv,
+          TMP: tempEnv,
+          TEMP: tempEnv,
+          HOME: isolatedHome,
+          USERPROFILE: isolatedHome,
+          APPDATA: isolatedAppData,
+          LOCALAPPDATA: isolatedLocalAppData,
+        },
       },
     );
     activeChild = child;

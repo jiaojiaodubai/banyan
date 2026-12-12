@@ -31,6 +31,7 @@ describe("main window listener cleanup", function () {
         "./modules/citedItemsSearch": { cleanupCitationColumn: noop },
         "./modules/multilingualRetype": { unregisterRetypeObserver: noop },
         "./modules/server": { shutdownServer: noop },
+        "./modules/integrationSync": {},
         "./modules/itemFieldValidators": {
           closeItemFieldValidatorWindow: noop,
         },

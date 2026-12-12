@@ -156,6 +156,23 @@
 - 检查 tag、备份分支、工作区和生成文件状态；
 - 发现中间提交失败时，修提交本身，不用“跳过验证”或最终追加补丁掩盖。
 
+### 5.3 前端子模块与捆绑物门禁
+
+- Word/WPS 子模块各自发布前必须跑自己的发布门禁：
+  - **Word**（Windows + Word）：`powershell -ExecutionPolicy Bypass -File test/Verify-Release.ps1`。
+    覆盖全项目 VBA 编译（"Debug → Compile"）、提交的 `Banyan.dotm` 与 `src/`+`Ribbon.xml`
+    一致性、全部 VBA 测试套件、Ribbon 动作覆盖矩阵；
+  - **WPS**：`npm run verify:release -- --live`（Windows + WPS 发布机；CI 设
+    `SKIP_WPS_LIVE=1` 只跑静态）。覆盖 lint/类型/构建、发布产物完整性（含
+    `ui/*.html` 等生产入口页）、Ribbon 控件与处理器/图标/文案一致、特性覆盖矩阵；`--live` 再跑真实 WPS 套件（92 项）。
+- Banyan 侧凡改动 `integrations/` 或发布前必须跑 `pnpm verify:integrations`：
+  `addon/content/integration` 与子模块源码/构建产物逐字节一致、
+  `integration-manifest.json` 与磁盘一致、dotm 的 Ribbon 控件与 `Ribbon.xml` 一致。
+- 发布后跑 `node scripts/verifyReleaseAssets.mjs <tag>`：下载线上 XPI，核对 tag 提交、
+  更新清单哈希、XPI 内前端产物与本地逐字节一致；发布 CI 已自动执行。
+- VBA 是按需编译的：import/保存成功不代表工程可运行。**“隐藏模块编译错误”一律视为
+  发布阻塞**，必须由全项目编译门禁证明，不得归为“测试台限制”。
+
 ## 6. 文档与经验固化
 
 - 反复出现、难以定位或涉及架构取舍的问题，必须写复盘/决策记录，不能只留在会话；
@@ -258,6 +275,8 @@ fix(styles): keep executable style state in the owning window
 - [ ] 新特性从引入起使用当前架构，没有“先旧后新”的过渡态；
 - [ ] 修复、重构、特性和启用性工作的顺序符合 §3.3；基础提交与业务代码同门禁；
 - [ ] 相关测试已补，失败模式对应的测试层已覆盖；宿主交互有 GUI 验收或明确说明；
+- [ ] 前端子模块改动跑了对应发布门禁（Word `test/Verify-Release.ps1`、WPS `npm run verify:release -- --live`）；
+- [ ] 涉及捆绑物时跑过 `pnpm verify:integrations`；发布后由 CI 或本地跑过 `verify:release-assets`；
 - [ ] 每个提交独立通过 `tsc` / lint / Node / build / 真实 Zotero 运行时门禁；
 - [ ] 最终树与已知良好备份一致；工作区干净；tag 和已发布历史未动；
 - [ ] 提交信息符合 subject + 分点 body 规范；

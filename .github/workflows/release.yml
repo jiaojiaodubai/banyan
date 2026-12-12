@@ -36,6 +36,13 @@ jobs:
 
       - name: Build integration add-ins
         run: pnpm run integrations:build
+      - name: Verify integration bundle
+        run: pnpm run verify:integrations
+      - name: Verify front-end release gates
+        run: pnpm run verify:frontends
+        env:
+          ALLOW_SKIP_WORD_GATE: "1"
+          SKIP_WPS_LIVE: "1"
 
       - name: Install Zotero beta
         uses: ./.github/actions/setup-zotero
@@ -61,6 +68,9 @@ jobs:
           pnpm verify:prod
           gh release delete "$GITHUB_REF_NAME" --yes || true
           pnpm run release
+
+      - name: Verify published assets
+        run: node scripts/verifyReleaseAssets.mjs "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ secrets.GitHub_TOKEN }}
 
