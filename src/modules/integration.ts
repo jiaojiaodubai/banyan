@@ -82,7 +82,7 @@ function logWpsAddinError(
 // user's Word startup folder on install (no registry catalog, SMB share, or
 // elevated PowerShell needed).
 const WORD_TEMPLATE_RESOURCE_PATH = "integration/Word/Banyan.dotm";
-const WORD_TEMPLATE_FILE_NAME = "Banyan.dotm";
+export const WORD_TEMPLATE_FILE_NAME = "Banyan.dotm";
 // Default per-user startup folder. Word honors a `STARTUP-PATH` value under
 // `HKCU\Software\Microsoft\Office\<version>\Word\Options` as an override.
 const WORD_STARTUP_SUB_PATH = ["Microsoft", "Word", "STARTUP"] as const;
@@ -174,7 +174,7 @@ function getMacWordStartupDir(): string {
   return PathUtils.join(getHomeDir(), ...WORD_MAC_STARTUP_PATH_SEGMENTS);
 }
 
-async function getWordStartupDir(): Promise<string> {
+export async function getWordStartupDir(): Promise<string> {
   switch (Services.appinfo.OS) {
     case "WINNT":
       return getWindowsWordStartupDir();
@@ -378,7 +378,7 @@ function getWindowsAppDataDir(): string {
   }
 }
 
-function getWPSJsaddonsDir(): string {
+export function getWPSJsaddonsDir(): string {
   let resolved: string;
   switch (Services.appinfo.OS) {
     case "WINNT":
@@ -416,7 +416,7 @@ function getWPSJsaddonsDir(): string {
   return resolved;
 }
 
-async function getInstalledWPSAddinPaths(
+export async function getInstalledWPSAddinPaths(
   jsaddonsDir: string,
   addin: WPSAddinManifest,
 ): Promise<string[]> {
@@ -428,6 +428,15 @@ async function getInstalledWPSAddinPaths(
   return (await IOUtils.getChildren(jsaddonsDir)).filter((path) =>
     PathUtils.filename(path).startsWith(prefix),
   );
+}
+
+/**
+ * Absolute directories of every installed Banyan WPS add-in, regardless of
+ * version. Used by the startup sync to decide whether a WPS front-end is
+ * present and whether it matches the bundled one.
+ */
+export async function getInstalledWPSAddinDirectories(): Promise<string[]> {
+  return getInstalledWPSAddinPaths(getWPSJsaddonsDir(), getWPSAddinManifest());
 }
 
 async function removeInstalledWPSAddinPaths(

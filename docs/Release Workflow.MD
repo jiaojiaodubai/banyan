@@ -19,12 +19,32 @@ WPS/Word 客户端版本一一对应。
 pnpm submodules:init                 # 首次克隆（等价 git submodule update --init --recursive）
 pnpm submodules:update               # 推进到各仓库远端默认分支（会改动父仓库指针，需审查后提交）
 
-# 从子模块装配集成产物（WPS 构建 + Word dotm 复制 + 重新生成 WPS manifest）
+# 从子模块装配集成产物（WPS 构建 + Word dotm 复制 + 重新生成 WPS manifest
+# 与 integration-manifest.json）
 pnpm integrations:build
+
+# 捆绑物验收：本地产物与子模块源码/构建结果逐字节一致、清单与磁盘一致
+pnpm verify:integrations
+
+# 发布后远程验收：下载线上 XPI，核对 tag、更新清单哈希与包内前端产物
+pnpm verify:release-assets v<版本>
 
 # 维护 CHANGELOG.md（基于上次 v* tag 的约定式提交，写入 Unreleased 段）
 pnpm changelog
 ```
+
+## 前端发布门禁（打 tag 之前）
+
+两个前端子模块各自维护发布门禁，必须在打 tag 前跑通；Word 门禁依赖 Windows + Word，
+只在发布机上跑（CI 的 Ubuntu runner 无法编译 VBA），WPS 门禁是纯 Node，CI 也会跑：
+
+| 集成 | 命令（在子模块目录）                                               | 覆盖                                                                                            |
+| ---- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Word | `powershell -ExecutionPolicy Bypass -File test/Verify-Release.ps1` | 全项目 VBA 编译；提交 dotm 与 `src/`、`Ribbon.xml` 一致；全部 VBA 测试套件；Ribbon 动作覆盖矩阵 |
+| WPS  | `npm run verify:release`（`--live` 追加真实 WPS 套件）             | lint/类型/构建；发布产物完整性（含 `ui/*.html`）；Ribbon 控件↔处理器/图标/文案；特性覆盖矩阵    |
+
+提交 dotm/WPS 产物前没跑对应门禁，视为发布阻塞（见
+[DEVELOPMENT_PRINCIPLES §5.3](DEVELOPMENT_PRINCIPLES.md#53-前端子模块与捆绑物门禁)）。
 
 ## 发布流程（本地推进 → CI 发布）
 
@@ -37,7 +57,7 @@ Scaffold 采用“本地打 tag → CI 出资产”两段式，避免 GitHub Rel
    ```
 
    依次执行：`pnpm update`（锁文件随依赖范围升级）→ `submodules:update`
-   → `integrations:build` → `pnpm build` → `pnpm changelog`。
+   → `integrations:build` → `verify:integrations` → `pnpm build` → `pnpm changelog`。
    此时 `git status` 会出现：子模块指针更新、`CHANGELOG.md`、可能还有依赖
    锁文件变化。**请人工 review 并补充**（可手改 `CHANGELOG.md` 或补提交），
    再 `git add` 需要的改动。
@@ -67,6 +87,7 @@ Scaffold 采用“本地打 tag → CI 出资产”两段式，避免 GitHub Rel
    - 检出（`submodules: recursive`、`fetch-depth: 0`）
    - `pnpm install --frozen-lockfile`
    - `pnpm integrations:build`（从**锁定的子模块 commit** 装配产物，保证可复现）
+   - `pnpm verify:integrations`（本地产物与子模块、`integration-manifest.json` 一致）
    - 下载官方 Linux Zotero **beta**，在 Xvfb 中运行 `pnpm test:dev`
    - `pnpm build`
    - 在 Xvfb 中运行 `pnpm test:prod`
@@ -74,7 +95,9 @@ Scaffold 采用“本地打 tag → CI 出资产”两段式，避免 GitHub Rel
    - 删除旧 release 前和 scaffold 上传前再次验证；CI 中不会重新构建已测试的 XPI
    - `pnpm release`：CI 下不 bump，直接创建 GitHub Release
      （tag `v<版本>`，上传 `*.xpi`；notes 由约定式提交自动生成），并把
-     `update.json`/`update-beta.json` 上传到 `release` tag。
+     `update.json`/`update-beta.json` 上传到 `release` tag
+   - `node scripts/verifyReleaseAssets.mjs "$GITHUB_REF_NAME"`：下载刚发布的 XPI，
+     核对 tag 提交、更新清单哈希和包内前端产物与本地逐字节一致；不一致即让发布失败。
 
 ## 生产测试
 

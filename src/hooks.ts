@@ -32,6 +32,7 @@ import {
 } from "./modules/multilingualRetype";
 import { ensureStyleEditorRuntimeAssets } from "./modules/styleEditor";
 import { initializeServer, shutdownServer } from "./modules/server";
+import { syncInstalledIntegrations } from "./modules/integrationSync";
 import { DIALOG_WINDOW_NAME } from "./modules/multilingualItem";
 import {
   closeItemFieldValidatorWindow,
@@ -89,6 +90,10 @@ async function onStartup() {
         run: () => ensureStyleEditorRuntimeAssets(),
       },
       { name: "server", run: () => initializeServer() },
+      // Installed Word/WPS front-ends are part of the plugin package: after an
+      // upgrade the copies on disk must be brought up to the bundled bytes.
+      // Absent front-ends stay absent (install remains an explicit choice).
+      { name: "integrations:sync", run: () => syncInstalledIntegrations() },
       ...windowSteps,
     ],
     (failure) => {

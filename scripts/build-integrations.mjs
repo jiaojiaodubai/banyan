@@ -20,7 +20,17 @@
   it with `npm ci`; set `SKIP_WPS_INSTALL=1` to skip that step.
 */
 import { execSync } from "node:child_process";
-import { access, copyFile, cp, mkdir, readdir, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  access,
+  copyFile,
+  cp,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -29,19 +39,13 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const integrationsDir = path.join(rootDir, "integrations");
 const wpsRepoDir = path.join(integrationsDir, "Banyan-for-WPS");
 const wordRepoDir = path.join(integrationsDir, "Banyan-for-Word-VBA");
-const wpsTargetRoot = path.join(
-  rootDir,
-  "addon",
-  "content",
-  "integration",
-  "WPS",
-);
-const wordTargetDir = path.join(
-  rootDir,
-  "addon",
-  "content",
-  "integration",
-  "Word",
+const integrationRoot = path.join(rootDir, "addon", "content", "integration");
+const wpsTargetRoot = path.join(integrationRoot, "WPS");
+const wordTargetDir = path.join(integrationRoot, "Word");
+/** Consumed by the plugin at startup to detect stale installed front-ends. */
+const integrationManifestFile = path.join(
+  integrationRoot,
+  "integration-manifest.json",
 );
 function run(command, options = {}) {
   return execSync(command, { stdio: "inherit", shell: true, ...options });
@@ -160,6 +164,7 @@ async function buildWPS() {
   console.log(
     `[integrations:build] Synced WPS bundle ${selected.dirName} -> ${path.relative(rootDir, targetDir)}`,
   );
+  return selected.dirName;
 }
 
 async function buildWord() {
@@ -178,11 +183,80 @@ async function buildWord() {
   );
 }
 
+async function fileDigest(filePath) {
+  const bytes = await readFile(filePath);
+  return {
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    size: bytes.length,
+  };
+}
+
+async function listFilesRelative(baseDir, currentDir = baseDir) {
+  const entries = await readdir(currentDir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const absolute = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await listFilesRelative(baseDir, absolute)));
+    } else if (entry.isFile()) {
+      files.push(path.relative(baseDir, absolute).split(path.sep).join("/"));
+    }
+  }
+  return files.toSorted();
+}
+
+/**
+ * Write `integration-manifest.json` next to the assembled bundles.
+ *
+ * The plugin hashes an already-installed front-end against this manifest during
+ * startup and updates it when the bytes differ. Hashing the *installed* files
+ * (instead of trusting a recorded version) also repairs installations made by
+ * an older plugin release whose bundled artifact had the same version number.
+ */
+async function writeIntegrationManifest(wpsDirName) {
+  const pluginPackage = JSON.parse(
+    await readFile(path.join(rootDir, "package.json"), "utf8"),
+  );
+  const wordFile = path.join(wordTargetDir, "Banyan.dotm");
+  const wpsFiles = await listFilesRelative(path.join(wpsTargetRoot, wpsDirName));
+  const wpsFileDigests = {};
+  for (const relativePath of wpsFiles) {
+    wpsFileDigests[relativePath] = await fileDigest(
+      path.join(wpsTargetRoot, wpsDirName, relativePath),
+    );
+  }
+
+  const manifest = {
+    schemaVersion: 1,
+    pluginVersion: String(pluginPackage.version),
+    word: {
+      path: "Word/Banyan.dotm",
+      ...(await fileDigest(wordFile)),
+    },
+    wps: {
+      name: "Banyan",
+      version: wpsDirName.slice(wpsDirName.lastIndexOf("_") + 1),
+      dir: `WPS/${wpsDirName}`,
+      files: wpsFileDigests,
+    },
+  };
+  await writeFile(
+    integrationManifestFile,
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    "utf8",
+  );
+  console.log(
+    `[integrations:build] Wrote ${path.relative(rootDir, integrationManifestFile)}`,
+  );
+}
+
 async function main() {
-  await buildWPS();
+  const wpsDirName = await buildWPS();
   await buildWord();
   console.log("[integrations:build] Regenerating WPS add-in manifest...");
   run("node scripts/genWPSAddinManifest.mjs", { cwd: rootDir });
+  console.log("[integrations:build] Writing integration manifest...");
+  await writeIntegrationManifest(wpsDirName);
   console.log("[integrations:build] Done.");
 }
 
