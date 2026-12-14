@@ -10,16 +10,22 @@ task. Detailed rules live in those documents so this file stays small and high-s
 
 ## Non-negotiables
 
-- Every commit must independently pass `npx tsc --noEmit`, `pnpm lint:check`, `pnpm test:node`,
-  `pnpm build`, and `pnpm test --no-watch`. Never validate only the final tip.
-- Do not rewrite released history or move release tags. Before rewriting unreleased history,
-  ask the user, stating both what will change and why; keep a backup and verify the final tree.
-- Commit messages: short imperative subject (72 characters max), blank line, then a bullet body
-  wrapped at 72 characters explaining what changed and why.
-- For non-obvious architecture, API, or compatibility decisions, research the host source,
-  official docs, and mature products; compare alternatives and record the decision before
-  implementing.
-- Keep commits atomic and the worktree clean; do not commit generated or untracked noise.
+- **R1** Every commit must independently pass `npx tsc --noEmit`, `pnpm lint:check`,
+  `pnpm test:node`, `pnpm build`, and `pnpm test --no-watch`. Never validate only the final
+  tip.
+- **R2** Do not rewrite released history or move release tags. Before rewriting unreleased
+  history, ask the user, stating both what will change and why; keep a backup and verify the
+  final tree.
+- **R3** Commit messages: short imperative subject (72 characters max), blank line, then a
+  bullet body wrapped at 72 characters explaining what changed and why.
+- **R4** For non-obvious architecture, API, or compatibility decisions, research the host
+  source, official docs, and mature products; compare alternatives and record the decision
+  before implementing.
+- **R5** Keep commits atomic and the worktree clean; do not commit generated or untracked
+  noise.
+- **R6** Irreversible operations (push, tag moves, releases, deleting ignored data) require
+  explicit user authorization; any "verified" claim needs a receipt; start tasks from the
+  routed documents.
 
 ## Task routing
 

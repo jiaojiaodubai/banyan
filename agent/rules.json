@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Every commit independently passes tsc --noEmit, lint:check, test:node, build and test --no-watch; never validate only the final tip.",
+      "source": "AGENTS.md#non-negotiables",
+      "scope": "all-commits",
+      "status": "pending",
+      "slice": "S6 manual `pnpm verify:commit-range --range <base>..<head> --full` per commit (`--fast` is only a pre-check; full requires explicit acceptance, exported Zotero binary and building submodules, not pre-existing assets in the main repo); real CI checks only the tip and pre-commit hooks can be bypassed (--no-verify / BANYAN_WIP=1)"
+    },
+    {
+      "id": "R2",
+      "text": "Do not rewrite released history or move release tags; before rewriting unreleased history ask the user, state what changes and why, keep a backup and verify the final tree.",
+      "source": "AGENTS.md#non-negotiables",
+      "scope": "history-rewrite",
+      "status": "pending",
+      "slice": "S1/S2"
+    },
+    {
+      "id": "R3",
+      "text": "Commit messages use a short imperative subject (72 chars max), a blank line, and a wrapped bullet body explaining what changed and why.",
+      "source": "AGENTS.md#non-negotiables",
+      "scope": "all-commits",
+      "status": "enforced",
+      "enforcedBy": [
+        {
+          "run": ["check:commit-msg"],
+          "entry": ["hook:commit-msg", "ci:commit-range"],
+          "proof": "commitMessageSelfTest"
+        },
+        {
+          "run": ["check:pr-template"],
+          "entry": ["ci:lint"],
+          "proof": "prTemplateSelfTest"
+        },
+        {
+          "run": ["check:history"],
+          "entry": ["ci:push-range"],
+          "proof": "historySelfTest"
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Research host source, official docs and mature products before non-obvious architecture, API or compatibility decisions; compare alternatives and record the decision before implementing.",
+      "source": "AGENTS.md#non-negotiables",
+      "scope": "non-obvious-decisions",
+      "status": "judgment",
+      "judgment": {
+        "owner": "maintainer",
+        "why": "Whether a decision is non-obvious and whether the comparison is adequate cannot be reduced to a deterministic check; reviewed via the incident/decision record and sampling.",
+        "trigger": "any decision record or incident review review"
+      }
+    },
+    {
+      "id": "R5",
+      "text": "Keep commits atomic and the worktree clean; do not commit generated or untracked noise.",
+      "source": "AGENTS.md#non-negotiables",
+      "scope": "all-commits",
+      "status": "pending",
+      "slice": "S2/S3"
+    },
+    {
+      "id": "R6",
+      "text": "Irreversible operations (push, tag moves, releases, deleting ignored data) require explicit user authorization; any verified claim needs a receipt; start tasks from the routed documents.",
+      "source": "AGENTS.md#non-negotiables",
+      "scope": "irreversible-operations-and-claims",
+      "status": "pending",
+      "slice": "S3/S4/S6"
+    },
+    {
+      "id": "R-M1",
+      "text": "The rule registry is a single source of truth: every registered rule resolves to a check, a judgment record, or a named pending slice, and the generated matrix must match it.",
+      "source": "agent/rules.json",
+      "scope": "meta",
+      "status": "enforced",
+      "meta": true,
+      "enforcedBy": [
+        {
+          "run": ["check:rules"],
+          "entry": ["hook:pre-commit", "ci:lint"],
+          "proof": "rulesSelfTest"
+        }
+      ]
+    },
+    {
+      "id": "R-M2",
+      "text": "The proof ledger is complete: every enforced non-meta rule has a proof whose negative test exists and whose expected failure is recorded.",
+      "source": "agent/check-proofs.json",
+      "scope": "meta",
+      "status": "enforced",
+      "meta": true,
+      "enforcedBy": [
+        {
+          "run": ["check:proofs"],
+          "entry": ["hook:pre-commit", "ci:lint"],
+          "proof": "proofsSelfTest"
+        }
+      ]
+    }
+  ]
+}

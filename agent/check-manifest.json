@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "id": "check:rules",
+      "command": ["pnpm", "check:rules"],
+      "entries": ["hook:pre-commit", "ci:lint"],
+      "description": "Validate agent/rules.json against AGENTS.md, the check manifest, the proof ledger and the generated matrix."
+    },
+    {
+      "id": "check:proofs",
+      "command": ["pnpm", "check:proofs"],
+      "entries": ["hook:pre-commit", "ci:lint"],
+      "description": "Validate the proof ledger schema and that each self-test / fixture / mutation proof points at an existing negative test."
+    },
+    {
+      "id": "check:commit-msg",
+      "command": ["pnpm", "check:commit-msg"],
+      "entries": ["hook:commit-msg", "ci:commit-range"],
+      "description": "Validate commit messages against CM-1..CM-9; the commit-msg hook also enforces the CM-9 Verification section for src/addon changes. Forced-push rewrite runs skip the automatic CI range check and require an explicit workflow_dispatch base instead."
+    },
+    {
+      "id": "check:history",
+      "command": ["pnpm", "check:history"],
+      "entries": ["ci:push-range"],
+      "description": "Validate the release line for fixup commits, non-release CHANGELOG edits and duplicate release commits; forced-push rewrite runs skip the automatic CI range check and require an explicit workflow_dispatch base instead. all-refs mode is report-only."
+    },
+    {
+      "id": "check:pr-template",
+      "command": ["pnpm", "check:pr-template"],
+      "entries": ["ci:lint"],
+      "description": "Keep the pull request template to its required sections and size limit."
+    },
+    {
+      "id": "check:precommit",
+      "command": ["pnpm", "check:precommit"],
+      "entries": ["hook:pre-commit"],
+      "description": "Fail-closed local pre-commit: prerequisites, tsc, lint, Node tests, build and runtime tests; BANYAN_WIP writes a marker instead."
+    },
+    {
+      "id": "check:verify-range",
+      "command": ["pnpm", "check:verify-range"],
+      "entries": ["manual:verify:commit-range"],
+      "description": "Manual per-commit full gates: pnpm verify:commit-range --range <base>..<head> --full (requires explicit acceptance, exported Zotero binary and submodule build, not pre-existing main-repo assets; --fast is only a pre-check). Real CI checks only the tip and local hooks can be bypassed."
+    }
+  ]
+}

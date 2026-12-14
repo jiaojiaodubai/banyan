@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "proofs": [
+    {
+      "id": "rulesSelfTest",
+      "type": "selfTest",
+      "test": "tests-node/checkRules.test.ts",
+      "command": ["pnpm", "test:node"],
+      "expected": { "exit": 0 }
+    },
+    {
+      "id": "proofsSelfTest",
+      "type": "selfTest",
+      "test": "tests-node/checkProofs.test.ts",
+      "command": ["pnpm", "test:node"],
+      "expected": { "exit": 0 }
+    },
+    {
+      "id": "commitMessageSelfTest",
+      "type": "selfTest",
+      "test": "tests-node/commitMessage.test.ts",
+      "command": ["pnpm", "test:node"],
+      "expected": { "exit": 0 }
+    },
+    {
+      "id": "prTemplateSelfTest",
+      "type": "selfTest",
+      "test": "tests-node/prTemplate.test.ts",
+      "command": ["pnpm", "test:node"],
+      "expected": { "exit": 0 }
+    },
+    {
+      "id": "historySelfTest",
+      "type": "selfTest",
+      "test": "tests-node/checkHistory.test.ts",
+      "command": ["pnpm", "test:node"],
+      "expected": { "exit": 0 }
+    }
+  ]
+}

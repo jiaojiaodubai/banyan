@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "aliases": [
+    {
+      "input": ["check:release", "--tag"],
+      "canonical": ["check:release", "--tag"],
+      "staticFixture": true,
+      "note": "Static parser/alias sample only. S0 must never execute check:release; the alias exists so future slices can register argument-bearing checks without duplicating command strings."
+    }
+  ]
+}
