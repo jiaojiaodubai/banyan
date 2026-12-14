@@ -135,3 +135,11 @@ Zotero，检查生产模式、启动失败、样式索引、引用生成和菜�
 
 因此 `ci.yml` 的 build/test 与 `release.yml` 都会在构建前执行
 `pnpm integrations:build`。
+
+## 发布材料复核
+
+用 `pnpm check:release --preflight` 检查候选文件，升版后加 `--strict` 限制为发布白名单。
+发布提交可用 `pnpm check:release --commit <sha>` 离线检查。合并或改写条目时用
+`<!-- commits: 完整40位SHA 完整40位SHA -->` 标记来源，逐项核对变更和链接。
+检出附注标签对应提交后，用 `pnpm check:release --tag <tag> --deps --submodules`
+复核版本、依赖和子模块。退出码 3 代表无法判断，须排查后重跑。

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "releaseCommit": [
+    "package.json",
+    "pnpm-lock.yaml",
+    "CHANGELOG.md",
+    "toolchain.lock.json",
+    ".gitmodules",
+    "integrations/Banyan-for-WPS",
+    "integrations/Banyan-for-Word-VBA"
+  ],
+  "preflightAllowed": [
+    "package.json",
+    "pnpm-lock.yaml",
+    "CHANGELOG.md",
+    "toolchain.lock.json",
+    ".gitmodules",
+    "integrations/Banyan-for-WPS",
+    "integrations/Banyan-for-Word-VBA",
+    "typings/i10n.d.ts",
+    "addon/content/styleEditor/eslint-plugin-banyan-style.mjs",
+    "addon/content/styleEditor/eslint-plugin-banyan-style.build.json",
+    "addon/content/styleEditor/item.d.ts",
+    "addon/content/styleEditor/unit.d.ts",
+    "addon/content/styleEditor/style.d.ts",
+    "addon/content/styleEditor/styleUtils.d.ts",
+    "addon/content/styleEditor/presets/presets-manifest.json",
+    "docs/AI Style Workplace/typings/item.d.ts",
+    "docs/AI Style Workplace/typings/unit.d.ts",
+    "docs/AI Style Workplace/typings/style.d.ts",
+    "docs/AI Style Workplace/typings/styleUtils.d.ts"
+  ],
+  "submodules": [
+    "integrations/Banyan-for-WPS",
+    "integrations/Banyan-for-Word-VBA"
+  ]
+}

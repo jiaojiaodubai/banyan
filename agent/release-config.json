@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "pnpmVersion": "10.24.0",
+  "registry": "https://registry.npmjs.org",
+  "timeoutMs": 120000,
+  "retries": 0
+}

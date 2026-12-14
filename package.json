@@ -40,6 +40,7 @@
     "check:commits": "node scripts/checkCommitMessage.mjs",
     "check:history": "node scripts/checkHistory.mjs",
     "check:pr-template": "node scripts/checkPrTemplate.mjs",
+    "check:release": "node scripts/checkReleaseMaterials.mjs",
     "check:memory": "node scripts/checkMemoryPatterns.mjs",
     "gen:style-editor-dts": "node scripts/genStyleEditorDTS.mjs",
     "gen:wps-addin-manifest": "node scripts/genWPSAddinManifest.mjs",

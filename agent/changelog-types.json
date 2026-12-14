@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "configSha256": "8b5cfae42e7b6d0e0ccc9e181931df2ed95a46c5b87e407449bdd825fa6b51af",
+  "types": {
+    "feat": { "section": "Features", "visible": true },
+    "add": { "section": "Enhancements", "visible": true },
+    "fix": { "section": "Fixes", "visible": true },
+    "change": { "section": "Fixes", "visible": true },
+    "remove": { "section": "Fixes", "visible": true },
+    "perf": { "section": "Performance", "visible": true },
+    "refactor": { "section": "Refactors", "visible": true },
+    "docs": { "section": "Documentation", "visible": true },
+    "build": { "section": "Build", "visible": true },
+    "test": { "section": "Tests", "visible": true },
+    "ci": { "section": "CI", "visible": false },
+    "style": { "section": "Styles", "visible": false },
+    "chore": { "section": "Chore", "visible": false }
+  },
+  "manualSections": ["Submodules", "Compatibility"]
+}
