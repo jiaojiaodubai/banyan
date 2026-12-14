@@ -1,0 +1,4 @@
+#!/bin/sh
+# banyan-hook:commit-msg
+set -e
+node scripts/checkCommitMessage.mjs --file "$1" --staged

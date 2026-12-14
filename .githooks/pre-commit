@@ -1,3 +1,4 @@
 #!/bin/sh
+# banyan-hook:pre-commit
 set -e
-pnpm test:dev
+node scripts/runPreCommit.mjs

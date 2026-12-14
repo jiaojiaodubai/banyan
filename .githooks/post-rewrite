@@ -1,0 +1,3 @@
+#!/bin/sh
+# banyan-hook:post-rewrite
+node scripts/auditHooks.mjs post-rewrite || true

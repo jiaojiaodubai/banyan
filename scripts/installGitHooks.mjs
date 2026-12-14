@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const hookNames = ["pre-commit", "pre-push"];
+const hookNames = ["pre-commit", "commit-msg", "pre-push", "post-commit", "post-rewrite"];
 
 export async function installGitHook(target, hookSource) {
   await mkdir(path.dirname(target), { recursive: true });
@@ -38,7 +38,7 @@ async function main() {
       process.stdout.write("Using the repository's .githooks directory.\n");
     } else {
       process.stderr.write(
-        "Custom core.hooksPath detected; integrate the repository's pre-commit and pre-push hooks manually.\n",
+        "Custom core.hooksPath detected; integrate the repository's five .githooks entries (pre-commit, commit-msg, pre-push, post-commit, post-rewrite) manually.\n",
       );
     }
     return;

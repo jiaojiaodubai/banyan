@@ -1,3 +1,4 @@
 #!/bin/sh
+# banyan-hook:pre-push
 set -e
-node scripts/runReleasePush.mjs
+node scripts/runPrePush.mjs "$1" "$2"

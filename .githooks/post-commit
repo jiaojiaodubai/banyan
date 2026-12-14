@@ -1,0 +1,3 @@
+#!/bin/sh
+# banyan-hook:post-commit
+node scripts/auditHooks.mjs post-commit || true

@@ -84,20 +84,7 @@ pnpm start
 
 ## Git 钩子
 
-`pnpm install` 会通过 `prepare` 安装仓库的两个 Git 钩子；已有工作区可运行
-`pnpm run prepare` 手动安装。钩子对人工和 Agent 的 Git 操作都生效：
-
-- `pre-commit` 运行 `pnpm test:dev`，包括 lint、Node 测试和非监听的 Zotero 测试。
-- `pre-push` 仅在推送 `v*` 版本标签时运行 `pnpm test:release`，重新构建、测试并校验生产 XPI。
-
-检查失败会阻止提交或推送。钩子不会执行自动修复，也不会覆盖已有钩子；如已设置
-`core.hooksPath` 或已有同名钩子，安装脚本会提示将 `.githooks/` 中的逻辑合并进去。
-合并 `pre-push` 时需保留 Git 通过标准输入提供的引用列表。Git 的 `--no-verify` 可以
-绕过本地钩子，因此 CI 仍独立执行检查，发布流程也必须通过生产测试。
-
-钩子验证的是当前工作树，包括未暂存的修改；发布前应确认工作树和标签内容一致。
-Zotero 测试需要配置 `.env` 或环境变量中的 `ZOTERO_PLUGIN_ZOTERO_BIN_PATH`，并避免
-与其他 Zotero 实例或更新并发运行。
+安装、提交、WIP 与推送授权见 [Git 手册](maintenance/GIT.md)。
 
 ## 测试
 
