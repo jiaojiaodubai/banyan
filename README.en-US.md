@@ -161,7 +161,17 @@ listed in the “Choose Style” dialog:
 ## Contributing
 
 The [contributing guide](docs/CONTRIBUTING.md) is available in Chinese and covers
-development, testing and release procedures.
+development, testing and release procedures. For task-based navigation, see the
+Chinese [documentation index](docs/README.md).
+
+- [Git and CI](docs/maintenance/GIT.md): hooks, history rewrites and per-SHA
+  verification
+- [Release process](docs/maintenance/RELEASE.md): versions, tags, submodules and
+  release assets
+- [Development principles](docs/DEVELOPMENT_PRINCIPLES.md): commit, history and
+  release boundaries
+- [Local integration guide](docs/integrations/LOCAL_API.md): local API,
+  authentication and request format
 
 After pushing a `v**` tag, CI (`.github/workflows/release.yml`) assembles the
 word-processor front ends from the locked submodule commits, builds, and

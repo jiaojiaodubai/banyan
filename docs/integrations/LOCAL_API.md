@@ -1,8 +1,8 @@
-## Banyan 本地集成开发指南
+# Banyan 本地集成开发指南
 
 面向：本地集成插件开发者（例如文字处理器、AI 辅助工具）。Banyan 通过本地 HTTP 服务与外部进程交互，不需要公网网络。
 
-### 通用说明
+## 通用说明
 
 - 路由前缀：所有 Banyan 接口均注册在 `/banyan/*`。
 - 方法与编码：各路由均为 `POST`，请求体 `application/json`；响应为 JSON。
@@ -11,7 +11,7 @@
 - 端口说明：端口由 Zotero HTTP Server 统一管理，不再由 Banyan 插件首选项单独配置。
 - 数据契约：详见 `typings/server.d.ts` 与 `typings/style.d.ts`。
 
-### 请求头（Headers）
+## 请求头（Headers）
 
 所有请求均需携带以下 HTTP 头：
 
@@ -21,7 +21,7 @@
 | `Zotero-Allowed-Request` | 是（除 `/hello`） | 固定为 `1`。确保浏览器请求必须经过 CORS 预检，也是原生客户端协议标记。                                    |
 | `X-Banyan-Client`        | 是（除 `/hello`） | 客户端标识名，用于鉴权、提示与速率限制。仅允许字母、数字、空格、`.`、`:`、`@`、`/`、`-`，截断至 80 字符。 |
 
-### CORS 与预检（Preflight）
+## CORS 与预检（Preflight）
 
 Banyan 已为所有端点启用 CORS 支持。服务端响应会自动附加以下头：
 
@@ -33,7 +33,7 @@ Banyan 已为所有端点启用 CORS 支持。服务端响应会自动附加以�
 
 浏览器客户端跨域请求时，浏览器会自动发送 `OPTIONS` 预检请求，Banyan 已正确处理，无需额外配置。
 
-### 鉴权流程
+## 鉴权流程
 
 除 `/banyan/hello` 为公开端点外，所有端点均需鉴权。鉴权按以下优先级进行：
 
@@ -48,7 +48,7 @@ Banyan 已为所有端点启用 CORS 支持。服务端响应会自动附加以�
 
 集成应优先连接 Zotero HTTP Server 的标准端口 `23119`；仅在连接层失败时，回退到调试构建端口 `23124`。收到 HTTP 响应后不得因状态码或业务错误重放请求。需要使用其他端口时，应由客户端自身提供显式设置，不再通过共享临时文件发现端口或令牌。
 
-### 快速示例
+## 快速示例
 
 以下示例用于具有正常 HTTP(S) Origin 的浏览器集成。首次请求会触发 Zotero 的 Origin 授权提示。无 Origin 的原生集成必须使用前述内置客户端名。
 
@@ -96,7 +96,7 @@ async function addOrEditCitation(base: string) {
 }
 ```
 
-### 路由一览
+## 路由一览
 
 - `/banyan/hello`：健康检查。
 - `/banyan/showInLibrary`：在 Zotero 主界面定位条目。请求体：`{ uri: string }`。
@@ -108,14 +108,14 @@ async function addOrEditCitation(base: string) {
 - `/banyan/convert`：将 Word 域代码转换为 Banyan 引用格式。请求体：`{ documentId, citationType, fields }`。`citationType` 为 `"intext-citation"` 或 `"note-citation"`，`fields` 为 `{ fieldId, fieldCode }[]`。
 - `/banyan/progress`：控制进度条窗口。请求体：`{ action: "open" | "close", reason?: string }`。
 
-### 错误语义与处理建议
+## 错误语义与处理建议
 
 - `ok: false, code: "cancelled"`：用户主动取消，业务可选择静默处理。
 - `ok: false, code: "invalid_params"`：请求参数非法，先修正参数再重试。
 - `ok: false, code: "dialog_open_failed" | "internal_error"`：Banyan 内部异常，建议提示用户并允许重试。
 - 网络层异常（连接失败、超时）不属于协议范畴，客户端应自行重试或提示。
 
-### 传输与超时
+## 传输与超时
 
 - 默认无流式数据，建议客户端设置 30–60 秒请求超时，超时后提示用户重试。
 - 请求体上限按来源分级，`Content-Length` 超过则返回 `413`（在读取请求体之前判定）：

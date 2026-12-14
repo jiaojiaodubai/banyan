@@ -138,12 +138,17 @@ Banyan 的样式是一个实现固定接口的 JavaScript 文件（接口说明�
 
 ## 贡献指南
 
-开发、测试与发布流程见 [贡献指南](docs/CONTRIBUTING.md)。
+开发、测试与发布流程见 [贡献指南](docs/CONTRIBUTING.md)。按任务查找文档见
+[文档导航](docs/README.md)。
+
+- [Git 与 CI](docs/maintenance/GIT.md)：钩子、历史重写与逐 SHA 验证
+- [发布流程](docs/maintenance/RELEASE.md)：版本、标签、子模块与发布资产
+- [开发原则与工作流](docs/DEVELOPMENT_PRINCIPLES.md)：提交、历史与发布边界
+- [本地集成开发指南](docs/integrations/LOCAL_API.md)：本地接口、鉴权与请求格式
 
 尾注上下文（`noteType`）等宿主侧契约以工具链的
 [宿主集成契约](https://github.com/jiaojiaodubai/banyan-toolchain/blob/main/packages/core/dev/hostIntegration.md)
-为准；本地接口、鉴权与请求格式见
-[本地集成开发指南](docs/Integration%20Develope%20Guidelines.MD)。
+为准。
 
 ## 许可
 
