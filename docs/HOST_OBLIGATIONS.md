@@ -83,6 +83,9 @@ Gecko 隔离环境：
 
 ## 真实宿主验收
 
+[窗口根节点测试](../test/dialogUIProperties.test.ts)在 Zotero 内对照宿主直接注册的节点，
+检查字号、密度属性和子节点继承。条目树的实际显示、焦点和重开行为仍需在窗口中验收。
+
 Node 测试不能覆盖真实 Gecko、原生窗口及 Zotero 数据库行为。发布候选至少应在目标
 Zotero beta 上完成以下检查，并在 PR、issue 或验收记录中记录版本、步骤和结果。
 
