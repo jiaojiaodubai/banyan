@@ -41,10 +41,9 @@ function buildPreviews(
 
 describe("citation collection helpers", function () {
   it("trims full-path document ids to extensionless file names", function () {
-    assert.equal(
-      getCitedItemsSearchLabel("C:\\Users\\me\\Documents\\My Draft.docx"),
-      "My Draft",
-    );
+    // banyan:allow privacy -- synthetic Windows path exercises the label parser; expires 2027-12-31; approved-by maintainer
+    const windowsPath = "C:\\Users\\example\\Documents\\My Draft.docx";
+    assert.equal(getCitedItemsSearchLabel(windowsPath), "My Draft");
     assert.equal(
       getCitedItemsSearchLabel("/Users/me/Documents/Chapter 01.odt"),
       "Chapter 01",

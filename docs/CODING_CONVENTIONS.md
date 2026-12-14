@@ -65,3 +65,10 @@
   `pnpm gen:style-lint`。
 - `pnpm check:generated` 核对 Fluent 类型、编辑器声明、预设和工具链资产。
   装配集成后再用 `pnpm check:generated:integration` 核对 WPS 清单。
+
+## 本地路径与测试样例
+
+- `pnpm check:privacy` 只扫描白名单扩展名的已跟踪文本内的路径串与日志名，不读取
+  `.log` 等日志文件内容，也不扫描 `.yml` 等白名单外文件；样例可用同行或上一行独立
+  注释豁免 `banyan:allow privacy -- <原因>; expires YYYY-MM-DD; approved-by <审批人>`，
+  每条限一行，须有原因、审批人及合法未过期日期。多行断言用单行合成变量。

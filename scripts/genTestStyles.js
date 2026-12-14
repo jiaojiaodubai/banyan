@@ -1,8 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 
-// 直接在此处设置目标目录和生成数量
-const targetDir = 'C:\\Users\\TQ\\Zotero\\banyan';
+// Set the target directory from the first argument or BANYAN_STYLE_SRC; never hard-code a
+// machine-specific path in a tracked script.
+const targetDir = process.argv[2] ?? process.env.BANYAN_STYLE_SRC ?? path.join(process.cwd(), 'styles');
 const count = 10;
 
 const styleTemplate = (

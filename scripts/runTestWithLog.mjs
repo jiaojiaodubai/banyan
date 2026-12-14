@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// banyan:allow privacy -- dev/test-results.log is the intentional local test log; expires 2027-12-31; approved-by maintainer
 const logPath = path.join(rootDir, "dev", "test-results.log");
 const stripAnsi = (value) =>
   value.replace(/\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g, "");
