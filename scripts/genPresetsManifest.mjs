@@ -1,4 +1,4 @@
-import { readdir, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +8,7 @@ const presetsDir = path.join(rootDir, "addon", "content", "styleEditor", "preset
 const outputJSONPath = path.join(presetsDir, "presets-manifest.json");
 
 async function main() {
+  const check = process.argv.includes("--check");
   const entries = await readdir(presetsDir, { withFileTypes: true });
   const jsFiles = entries
     .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
@@ -18,14 +19,23 @@ async function main() {
     throw new Error(`No .js preset files found in ${presetsDir}.`);
   }
 
-  await writeFile(
-    outputJSONPath,
-    `${JSON.stringify(jsFiles, null, 2)}\n`,
-    "utf8",
-  );
+  const output = `${JSON.stringify(jsFiles, null, 2)}\n`;
+  const relative = path.relative(rootDir, outputJSONPath);
+  if (check) {
+    let current = "";
+    try {
+      current = await readFile(outputJSONPath, "utf8");
+    } catch {
+      throw new Error(`${relative} is missing; run pnpm gen:presets-manifest`);
+    }
+    if (current !== output) throw new Error(`${relative} is stale; run pnpm gen:presets-manifest`);
+    console.log(`[gen:presets-manifest] ${relative} is up to date with ${jsFiles.length} files.`);
+    return;
+  }
 
+  await writeFile(outputJSONPath, output, "utf8");
   console.log(
-    `[gen:presets-manifest] Generated ${path.relative(rootDir, outputJSONPath)} with ${jsFiles.length} files.`,
+    `[gen:presets-manifest] Generated ${relative} with ${jsFiles.length} files.`,
   );
 }
 

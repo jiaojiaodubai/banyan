@@ -1,4 +1,4 @@
-import { readdir, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -114,7 +114,15 @@ async function collectRelativeFiles(baseDir, relativeDir = "") {
 }
 
 async function main() {
-  const target = await findTargetAddinDirectory();
+  const check = process.argv.includes("--check");
+  let target;
+  try {
+    target = await findTargetAddinDirectory();
+  } catch (error) {
+    throw new Error(
+      `cannot read ${path.relative(rootDir, wpsRootDir)}; run \`pnpm integrations:build\` first (${error.message})`,
+    );
+  }
   const addinDir = path.join(wpsRootDir, target.dirName);
   const files = await collectRelativeFiles(addinDir);
 
@@ -130,14 +138,25 @@ async function main() {
     files,
   };
 
-  await writeFile(
-    outputJSONPath,
-    `${JSON.stringify(manifest, null, 2)}\n`,
-    "utf8",
-  );
+  const output = `${JSON.stringify(manifest, null, 2)}\n`;
+  const relative = path.relative(rootDir, outputJSONPath);
+  if (check) {
+    let current = "";
+    try {
+      current = await readFile(outputJSONPath, "utf8");
+    } catch {
+      throw new Error(`${relative} is missing; run pnpm integrations:build`);
+    }
+    if (current !== output) {
+      throw new Error(`${relative} is stale; run pnpm integrations:build`);
+    }
+    console.log(`[gen:wps-addin-manifest] ${relative} is up to date with ${files.length} files.`);
+    return;
+  }
 
+  await writeFile(outputJSONPath, output, "utf8");
   console.log(
-    `[gen:wps-addin-manifest] Generated ${path.relative(rootDir, outputJSONPath)} with ${files.length} files from ${target.dirName}.`,
+    `[gen:wps-addin-manifest] Generated ${relative} with ${files.length} files from ${target.dirName}.`,
   );
 }
 

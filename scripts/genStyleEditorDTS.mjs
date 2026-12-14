@@ -2,7 +2,12 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import prettier from "prettier";
+const { default: prettier } = await import("prettier").catch((error) => {
+  if (error.code !== "ERR_MODULE_NOT_FOUND") throw error;
+  throw new Error("Missing formatter dependency. Run pnpm install first.", {
+    cause: error,
+  });
+});
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -241,8 +246,24 @@ async function formatGeneratedText(text, filePath) {
 }
 
 async function main() {
-  await mkdir(outputDir, { recursive: true });
-  await mkdir(aiWorkplaceTypingsDir, { recursive: true });
+  const check = process.argv.includes("--check");
+  const mismatches = [];
+  const emit = async (target, text) => {
+    const formatted = await formatGeneratedText(text, target);
+    if (!check) {
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, formatted, "utf8");
+      return;
+    }
+    let current = "";
+    try {
+      current = await readFile(target, "utf8");
+    } catch {
+      mismatches.push(`${path.relative(rootDir, target)} is missing`);
+      return;
+    }
+    if (current !== formatted) mismatches.push(`${path.relative(rootDir, target)} is stale`);
+  };
 
   await Promise.all(
     declarationFiles.map(async (entry) => {
@@ -250,36 +271,41 @@ async function main() {
       const outputText = entry.globalize
         ? toGlobalDeclarationSource(sourceText, entry)
         : sourceText;
-      await writeFile(
-        entry.target,
-        await formatGeneratedText(outputText, entry.target),
-        "utf8",
-      );
+      await emit(entry.target, outputText);
     }),
   );
 
   await Promise.all(
     aiWorkplaceTypingsFiles.map(async (entry) => {
       const sourceText = await readFile(entry.source, "utf8");
-      await writeFile(
-        entry.target,
-        await formatGeneratedText(sourceText, entry.target),
-        "utf8",
-      );
+      await emit(entry.target, sourceText);
     }),
   );
 
-  for (const entry of declarationFiles) {
-    console.log(
-      `Copied ${path.relative(rootDir, entry.source)} -> ${path.relative(rootDir, entry.target)}`,
-    );
+  if (check) {
+    if (mismatches.length) {
+      throw new Error(`${mismatches.join("; ")}; run pnpm gen:style-editor-dts`);
+    }
+    console.log("gen:style-editor-dts is up to date");
+    return;
   }
 
-  for (const entry of aiWorkplaceTypingsFiles) {
+  for (const entry of [...declarationFiles, ...aiWorkplaceTypingsFiles]) {
     console.log(
       `Copied ${path.relative(rootDir, entry.source)} -> ${path.relative(rootDir, entry.target)}`,
     );
   }
 }
 
-await main();
+await main().catch((error) => {
+  if (
+    error.code === "ENOENT" &&
+    error.path?.startsWith(coreTypesDir + path.sep)
+  ) {
+    throw new Error(
+      "Missing @banyan/core declarations. Run pnpm install first.",
+      { cause: error },
+    );
+  }
+  throw error;
+});

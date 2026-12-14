@@ -63,3 +63,5 @@
 - `pnpm lint:check` 运行 `pnpm check:style-lint` 检查副本是否漂移。
 - 要改规则或核心，去 `Banyan-Toolchain` 修改并发布新修订，更新依赖与 lock 后运行
   `pnpm gen:style-lint`。
+- `pnpm check:generated` 核对 Fluent 类型、编辑器声明、预设和工具链资产。
+  装配集成后再用 `pnpm check:generated:integration` 核对 WPS 清单。

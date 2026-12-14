@@ -52,6 +52,7 @@ function renderTypings(ids) {
 }
 
 async function main() {
+  const check = process.argv.includes('--check');
   const files = await listFilesRecursive(LOCALE_DIR);
   const idSet = new Set();
   for (const f of files) {
@@ -59,8 +60,22 @@ async function main() {
     for (const id of extractIds(content)) idSet.add(id);
   }
   const output = renderTypings(idSet);
+  const relative = path.relative(REPO_ROOT, OUTPUT_FILE);
+  if (check) {
+    let current = '';
+    try {
+      current = await fs.readFile(OUTPUT_FILE, 'utf8');
+    } catch {
+      throw new Error(`${relative} is missing; run pnpm gen:i10n`);
+    }
+    if (current !== output) {
+      throw new Error(`${relative} is stale; run pnpm gen:i10n`);
+    }
+    console.log(`${relative} is up to date (${idSet.size} ids from ${files.length} files).`);
+    return;
+  }
   await fs.writeFile(OUTPUT_FILE, output, 'utf8');
-  console.log(`Updated ${path.relative(REPO_ROOT, OUTPUT_FILE)} with ${idSet.size} ids from ${files.length} files.`);
+  console.log(`Updated ${relative} with ${idSet.size} ids from ${files.length} files.`);
 }
 
 main().catch((err) => {

@@ -36,6 +36,8 @@ jobs:
         env:
           ALLOW_SKIP_WORD_GATE: "1"
           SKIP_WPS_LIVE: "1"
+      - name: Verify integration-generated manifest
+        run: pnpm run check:generated:integration
       - name: Run Lint
         run: pnpm run lint:check
 
@@ -66,8 +68,12 @@ jobs:
         env:
           ALLOW_SKIP_WORD_GATE: "1"
           SKIP_WPS_LIVE: "1"
+      - name: Verify integration-generated manifest
+        run: pnpm run check:generated:integration
       - name: Run Build
         run: pnpm run build
+      - name: Verify generated files are committed
+        run: git diff --exit-code
       - name: Install Zotero beta
         uses: ./.github/actions/setup-zotero
       - name: Test production XPI
