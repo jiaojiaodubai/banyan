@@ -4,9 +4,17 @@ on:
   push:
     branches:
       - main
+      - 0.6.0-beta
+      - release/**
   pull_request:
-    branches:
-      - main
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base sha for the range to verify
+        required: false
+      head:
+        description: Optional head sha for one exact historical range (defaults to the dispatched ref)
+        required: false
 
 jobs:
   lint:
@@ -17,6 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           submodules: recursive
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -27,17 +36,46 @@ jobs:
           cache: pnpm
       - name: Install deps
         run: pnpm install --frozen-lockfile
+      - name: Resolve commit range
+        id: range
+        run: node scripts/ciCommitRange.mjs --github-output
+      - name: Reject a non-ancestor push
+        if: steps.range.outputs.mode == 'push'
+        run: git merge-base --is-ancestor "${{ steps.range.outputs.base }}" "${{ steps.range.outputs.head }}"
+      - name: Announce rewrite verification requirement
+        if: steps.range.outputs.mode == 'rewrite'
+        run: |
+          echo "::notice title=Rewrite verification required::Forced push detected. Automatic range checks are skipped; dispatch ci.yml with an explicit base SHA and keep that run green as the rewrite acceptance record."
+          {
+            echo "## Authorized history rewrite — explicit verification required"
+            echo
+            echo "This push run followed a forced update. Automatic \`check:commits\` and \`check:history\` range checks were skipped; build, integration, lint and test jobs still run."
+            echo
+            echo "A green run here is **not** rewrite verification. Dispatch the workflow with an explicit base SHA and keep the dispatched run green:"
+            echo
+            echo '```shell'
+            echo "gh workflow run ci.yml --ref ${{ github.ref_name }} -f base=<base-sha>"
+            echo '```'
+            echo
+            echo "For a release line, dispatch each rewritten release separately with \`--ref <release-tag>\` and \`base\` set to the preceding release commit, so the range contains exactly one release commit. See \`docs/maintenance/GIT.md\` and \`docs/maintenance/RELEASE.md\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check commit messages in range
+        if: steps.range.outputs.mode != 'rewrite'
+        run: pnpm check:commits --range "${{ steps.range.outputs.range }}"
+      - name: Check release-line history
+        if: steps.range.outputs.mode != 'rewrite'
+        run: pnpm check:history --mode release-line --range "${{ steps.range.outputs.range }}"
       - name: Build integration add-ins
         run: pnpm run integrations:build
       - name: Verify integration bundle
         run: pnpm run verify:integrations
+      - name: Verify integration-generated manifest
+        run: pnpm run check:generated:integration
       - name: Verify front-end release gates
         run: pnpm run verify:frontends
         env:
           ALLOW_SKIP_WORD_GATE: "1"
           SKIP_WPS_LIVE: "1"
-      - name: Verify integration-generated manifest
-        run: pnpm run check:generated:integration
       - name: Run Lint
         run: pnpm run lint:check
 
@@ -49,6 +87,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           submodules: recursive
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -98,6 +137,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           submodules: recursive
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4

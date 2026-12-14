@@ -1,0 +1,6 @@
+cm-1	update dependences	CM-1	CM-1: subject must use an allowed conventional type (feat|add|fix|change|remove|perf|refactor|docs|build|test|ci|style|chore|revert)
+cm-2	feat(x): aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	CM-2	CM-2: subject exceeds 72 characters (79)
+cm-3	feat(x): a\n\nthis is prose	CM-3	CM-3: body must use '- ' bullet lines (continuation lines indent by 2)
+cm-4	feat(x): a\n\n- Co-authored-by: Claude <noreply@anthropic.com>	CM-4	CM-4: agent attribution is forbidden
+cm-5	feat(x): prepare v0.7.0	CM-5	CM-5: commit must not predict a future version (v0.7.0 > v0.6.0-beta.3)
+cm-6	fixup! refactor(core)!: extract the style runtime into @banyan/core	CM-6	CM-6: fixup!/squash! commits must not be pushed
