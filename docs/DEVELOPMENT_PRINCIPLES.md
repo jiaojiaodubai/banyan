@@ -150,7 +150,7 @@
 
 - 逐提交跑全部门禁，记录每个提交的结果；
 - 最终树与重写前已验证的备份树 diff 必须为空；
-- 用 `git range-diff <备份分支> HEAD` 对照重写前后的提交序列，确认每个提交的内容
+- 用 `git range-diff <基线>..<备份分支> <基线>..HEAD` 对照重写前后的提交序列，确认每个提交的内容
   和归属没有意外变化；最终树 diff 为空只证明结果相同，不证明提交序列仍正确；
   <https://git-scm.com/docs/git-range-diff>
 - 检查 tag、备份分支、工作区和生成文件状态；
@@ -267,6 +267,8 @@ fix(styles): keep executable style state in the owning window
 - 把经验只留在会话里，不落盘；
 - 同一事实在多份文档重复维护，或保留已过期的调研文档；
 - 用全局 token、WeakMap 或兼容分支给结构性问题打补丁。
+
+逐个提交的完整验证和回执核对见 [Git 手册](maintenance/GIT.md)。
 
 ## 10. Definition of Done
 
