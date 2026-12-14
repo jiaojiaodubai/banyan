@@ -124,13 +124,4 @@ Gecko 适配；真实 GUI 验收用于确认自动化测试无法证明的宿主
 
 ## 发布
 
-发布流程为本地准备版本，CI 构建发布资产。完整配置见
-[发布流程](Release%20Workflow.MD)。
-
-```shell
-pnpm release:prepare
-```
-
-检查工作区、变更日志和构建结果后，运行 `pnpm release` 选择版本并创建提交、标签和推送。
-推送 `v*` 标签后，`.github/workflows/release.yml` 会根据锁定的子模块提交装配前端、
-构建并测试真实 XPI，再发布该文件和更新清单。
+发布准备、发布材料检查、标签与推送要求见 [发布流程](maintenance/RELEASE.md)。

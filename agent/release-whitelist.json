@@ -7,7 +7,8 @@
     "toolchain.lock.json",
     ".gitmodules",
     "integrations/Banyan-for-WPS",
-    "integrations/Banyan-for-Word-VBA"
+    "integrations/Banyan-for-Word-VBA",
+    "agent/frontend-verification.json"
   ],
   "preflightAllowed": [
     "package.json",
@@ -28,7 +29,8 @@
     "docs/AI Style Workplace/typings/item.d.ts",
     "docs/AI Style Workplace/typings/unit.d.ts",
     "docs/AI Style Workplace/typings/style.d.ts",
-    "docs/AI Style Workplace/typings/styleUtils.d.ts"
+    "docs/AI Style Workplace/typings/styleUtils.d.ts",
+    "agent/frontend-verification.json"
   ],
   "submodules": [
     "integrations/Banyan-for-WPS",

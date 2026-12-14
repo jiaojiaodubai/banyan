@@ -22,6 +22,13 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      # actions/checkout@v4 replaces a pushed annotated tag with a lightweight
+      # tag that points directly at the release commit when it checks out the
+      # tag ref. Fetch the tag object again so check:release can verify that
+      # the release tag is annotated.
+      - name: Restore annotated release tag
+        run: git fetch --force origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
@@ -38,6 +45,10 @@ jobs:
         run: pnpm run integrations:build
       - name: Verify integration bundle
         run: pnpm run verify:integrations
+      - name: Verify release materials and frontend evidence
+        run: |
+          pnpm check:release --tag "$GITHUB_REF_NAME" --deps --submodules
+          node scripts/frontendReceipt.mjs --verify
       - name: Verify front-end release gates
         run: pnpm run verify:frontends
         env:
@@ -59,14 +70,26 @@ jobs:
       - name: Test production XPI
         run: xvfb-run -a pnpm test:prod
 
+      - name: Verify clean-profile WPS offline auth
+        run: xvfb-run -a pnpm verify:wps-auth
+
       - name: Release to GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GitHub_TOKEN }}
         run: |
-          # Tags are re-issued while a beta line is rebuilt, and the scaffold
-          # always creates a release, so drop the previous release first. The
-          # git tag itself stays: GitHub accepts creating a release for an
-          # existing tag.
           pnpm verify:prod
-          gh release delete "$GITHUB_REF_NAME" --yes || true
+          # Never overwrite an existing GitHub Release. Listing failures abort
+          # the job instead of being mistaken for "not found".
+          if ! existing_tags="$(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name'
+          )"; then
+            echo "Failed to list existing GitHub Releases; refusing to publish." >&2
+            exit 1
+          fi
+          if printf '%s\n' "$existing_tags" | grep -Fxq "$GITHUB_REF_NAME"; then
+            echo "GitHub Release $GITHUB_REF_NAME already exists; refusing to overwrite." >&2
+            exit 1
+          fi
           pnpm run release
 
       - name: Verify published assets
@@ -79,7 +102,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-production-smoke-log
-          path: .scaffold/prod-smoke.log
+          path: |
+            .scaffold/prod-smoke.log
+            .scaffold/wps-offline-auth.log
           if-no-files-found: ignore
           include-hidden-files: true
 

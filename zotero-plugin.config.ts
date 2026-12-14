@@ -104,11 +104,14 @@ export default defineConfig({
     bumpp: {
       // Ask interactively for the next version when releasing locally.
       release: "prompt",
-      // Include all tracked changes (submodule pointers, CHANGELOG.md,
-      // dependency lockfile) in the release commit.
+      // Include all changes (tracked plus untracked files) in the release
+      // commit; release:postbump's final strict preflight guarantees only
+      // allowed paths remain before bumpp's `git add --all`.
       all: true,
-      // Build with the freshly bumped version before committing/tagging.
-      execute: isCI ? "pnpm verify:prod" : "pnpm build",
+      // CI verifies the production-tested XPI; locally reassemble the
+      // integrations, recheck the full front-end receipt, then build with the
+      // freshly bumped version before committing/tagging.
+      execute: isCI ? "pnpm verify:prod" : "pnpm release:postbump",
     },
     github: {
       // Create the GitHub Release + upload XPI/update manifests in CI only;

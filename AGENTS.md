@@ -30,7 +30,7 @@ task. Detailed rules live in those documents so this file stays small and high-s
 | Zotero host/realm/window contracts                    | [HOST_OBLIGATIONS.md](docs/HOST_OBLIGATIONS.md)                                                 |
 | Resource lifecycle, listener/observer/window cleanup  | [RESOURCE_LIFECYCLE.md](docs/RESOURCE_LIFECYCLE.md)                                             |
 | Test strategy and real-GUI validation                 | [CONTRIBUTING.md §测试](docs/CONTRIBUTING.md#测试)                                              |
-| Release, tags, submodules                             | [Release Workflow](docs/Release%20Workflow.MD)                                                  |
+| Release, tags, submodules                             | [Release Workflow](docs/maintenance/RELEASE.md)                                                 |
 | Persistent incident or architecture decision          | [INCIDENT-REVIEW.md](docs/templates/INCIDENT-REVIEW.md)                                         |
 | Maintaining AGENTS.md or adding agent rules           | [AGENTS_MAINTENANCE.md](docs/AGENTS_MAINTENANCE.md)                                             |
 | Style author contract, core, toolchain                | [Style Develop Tutorial](docs/Style%20Develop%20Tutorial.MD); `typings/`; `toolchain.lock.json` |

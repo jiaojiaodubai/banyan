@@ -117,12 +117,16 @@ jobs:
         uses: ./.github/actions/setup-zotero
       - name: Test production XPI
         run: xvfb-run -a pnpm test:prod
+      - name: Verify clean-profile WPS offline auth
+        run: xvfb-run -a pnpm verify:wps-auth
       - name: Upload production test log on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: ci-production-smoke-log
-          path: .scaffold/prod-smoke.log
+          path: |
+            .scaffold/prod-smoke.log
+            .scaffold/wps-offline-auth.log
           if-no-files-found: ignore
           include-hidden-files: true
       - name: Upload build result
