@@ -50,6 +50,14 @@ describe("S0 bootstrap package scripts", function () {
     assert.include(pkg.scripts["lint:check"], "pnpm check:generated");
     assert.include(pkg.scripts["lint:check"], "pnpm check:privacy");
     assert.equal(pkg.scripts["check:todos"], "node scripts/checkTodos.mjs");
+    assert.equal(
+      pkg.scripts["feature:new"],
+      "node scripts/featureSpec.mjs new",
+    );
+    assert.equal(
+      pkg.scripts["check:feature"],
+      "node scripts/featureSpec.mjs check",
+    );
     assert.include(pkg.scripts["lint:check"].split(" && "), "pnpm check:todos");
   });
 

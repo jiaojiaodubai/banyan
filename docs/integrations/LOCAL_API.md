@@ -37,10 +37,11 @@ Banyan 已为所有端点启用 CORS 支持。服务端响应会自动附加以�
 
 除 `/banyan/hello` 为公开端点外，所有端点均需鉴权。鉴权按以下优先级进行：
 
-1. **速率限制**：按 `Origin + Path` 或内置客户端名 `+ Path` 计数，每 10 秒窗口最多 80 次请求。超限返回 `429`。未在速率限制白名单内的 `X-Banyan-Client` 值共享同一个桶（`client:anonymous`），因此自定义客户端名不会获得独立的配额。
+1. **速率限制**：按 `Origin + Path` 或内置客户端名 `+ Path` 计数，每 10 秒窗口最多 80 次请求。超限返回 `429`。内置 WPS 离线页面（见下条）使用独立的 `client:Banyan for WPS` 桶，不与匿名 `origin:file://` 桶共享。未在速率限制白名单内的 `X-Banyan-Client` 值共享同一个桶（`client:anonymous`），因此自定义客户端名不会获得独立的配额。
 2. **公共 Header 检查**：必须同时提供 `Zotero-Allowed-Request: 1` 和非空 `X-Banyan-Client`，否则返回 `403`。
-3. **无 `Origin` 的本地程序**按 `X-Banyan-Client` 去除首尾空白后的名称区分大小写。名称非法或过长时返回 `403`。仅 `Banyan for Word VBA` 和 `Banyan for WPS` 始终放行。`Banyan for Agent` 与其他第三方程序都需用户授权。名称由程序自报，无法证明进程身份，同名程序共享权限。
-4. **带 `Origin` 的请求**只按完整的 HTTP(S) 来源（协议、主机和端口）授权，即使使用内置客户端名称也一样。空值、`null` 或无法配对的来源返回 `403`。已授权的来源再次访问时会更新最后访问时间。
+3. **内置 WPS 离线页面**：WPS 加载项从本机 `file://` 页面运行，请求带 `Origin: file://`（WPS 的 Chromium/CEF 不按标准浏览器的方式将其序列化为 `null`）。当 `Origin` 为 `file://` 且原始 `X-Banyan-Client` 精确等于 `Banyan for WPS` 时，按内置本地客户端放行；不写入 `serverTrustedOrigins`。其他客户端即使带 `Origin: file://` 仍按不可配对来源返回 `403`。普通网页无法伪造浏览器控制的 `Origin: file://`，沙箱文档/标准本地文件的 `Origin: null` 仍被拒绝。
+4. **无 `Origin` 的本地程序**按 `X-Banyan-Client` 去除首尾空白后的名称区分大小写。名称非法或过长时返回 `403`。仅 `Banyan for Word VBA` 和 `Banyan for WPS` 始终放行。`Banyan for Agent` 与其他第三方程序都需用户授权。名称由程序自报，无法证明进程身份，同名程序共享权限。
+5. **带 `Origin` 的请求**只按完整的 HTTP(S) 来源（协议、主机和端口）授权，即使使用内置客户端名称也一样。空值、`null`、`file://`（除上述内置 WPS 离线页面外）或无法配对的来源返回 `403`。已授权的来源再次访问时会更新最后访问时间。
 
 首次访问时 Zotero 询问用户。同意后放行，网站来源写入 `serverTrustedOrigins`，第三方本地名称写入 `serverTrustedNativeClients`。拒绝时返回 `403`，60 秒内同一来源或本地名称不会重复弹窗。两类授权相互独立。
 
@@ -124,8 +125,8 @@ async function addOrEditCitation(base: string) {
 
 - 默认无流式数据，建议客户端设置 30–60 秒请求超时，超时后提示用户重试。
 - 请求体上限按来源分级，`Content-Length` 超过则返回 `413`（在读取请求体之前判定）：
-  - 已授权的网站、已授权的本地程序与两条内置连接：**20 MiB**；
-  - 其他所有来源（未信任的 Origin、未知客户端名、缺少 `Zotero-Allowed-Request`）：
+  - 已授权的网站、已授权的本地程序、两条内置连接与内置 WPS 离线页面（`Origin: file://` + 精确 `Banyan for WPS`）：**20 MiB**；
+  - 其他所有来源（未信任的 Origin、非内置客户端带 `Origin: file://`、未知客户端名、缺少 `Zotero-Allowed-Request`）：
     **256 KiB**。超过这个体积的首次请求会直接收到 `413`，不会弹出配对提示，所以集成方
     应先在较小请求上完成配对，再发送大体积请求。
 - 服务端仍会完整缓冲并解析被接受的请求体，客户端应自行把单次请求控制在必要的最小体积。

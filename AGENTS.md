@@ -31,7 +31,8 @@ task. Detailed rules live in those documents so this file stays small and high-s
 
 | If the task involves...                               | Read                                                                                            |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Editing code (style, logging, types, lint, UI copy)   | [CODING_CONVENTIONS.md](docs/CODING_CONVENTIONS.md)                                             |
+| Editing code (style, logs, types, lint, UI, TODOs)    | [CODING_CONVENTIONS.md](docs/CODING_CONVENTIONS.md)                                             |
+| New features and feature records                      | [Feature workflow](docs/DEVELOPMENT_PRINCIPLES.md#新特性记录)                                   |
 | Workflow, fix placement, commits, history, validation | [DEVELOPMENT_PRINCIPLES.md](docs/DEVELOPMENT_PRINCIPLES.md)                                     |
 | Git operations, CI scope and per-SHA verification     | [GIT.md](docs/maintenance/GIT.md)                                                               |
 | Zotero host/realm/window contracts                    | [HOST_OBLIGATIONS.md](docs/HOST_OBLIGATIONS.md)                                                 |

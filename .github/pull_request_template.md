@@ -1,6 +1,7 @@
 ## Why
 
 <!-- What problem does this change solve? Link the incident, decision or issue. -->
+<!-- For a new feature, summarize the local spec and the evidence for the decision. -->
 
 ## What changed
 
@@ -22,3 +23,4 @@
 
 <!-- Required for src/** and addon/** changes: command, exit code, artifact hash,
      screenshot or receipt path. "n/a -- <reason>" is allowed for judgment-only changes. -->
+<!-- For new features, report the spec check. Review TODO triggers and current blockers. -->

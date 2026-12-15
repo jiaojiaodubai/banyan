@@ -50,6 +50,8 @@
     "check:commits": "node scripts/checkCommitMessage.mjs",
     "check:history": "node scripts/checkHistory.mjs",
     "check:pr-template": "node scripts/checkPrTemplate.mjs",
+    "feature:new": "node scripts/featureSpec.mjs new",
+    "check:feature": "node scripts/featureSpec.mjs check",
     "check:release": "node scripts/checkReleaseMaterials.mjs",
     "gen:rule-matrix": "node scripts/genRuleMatrix.mjs --write",
     "check:memory": "node scripts/checkMemoryPatterns.mjs",
