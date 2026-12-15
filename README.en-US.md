@@ -120,6 +120,11 @@ workflow below, then follow
    hints, preset templates & code snippets, code checking & formatting, and
    output preview**; “Save As Style” indexes the style right away, so **no manual
    installation is needed**.
+   Use **Run → Check Code** to run ESLint manually. To check styles as you load
+   or edit them, enable **Run → Check Code Automatically**. Banyan remembers this
+   setting. ESLint runs outside the style sandbox. Only run it if you trust the
+   executable, configuration and plugins in the `banyan/` folder of your Zotero
+   data directory.
 2. Or use the editor you prefer: write a `.js` file (the type declarations under
    `docs/AI Style Workplace/typings` provide completion and checking).
 

@@ -35,6 +35,7 @@ import {
   normalizeRichText,
 } from "@banyan/core/richText/richText";
 import { useL10n } from "../../utils/locale";
+import { getPref, setPref } from "../../utils/prefs";
 import { parseBanyanEntryLink } from "@banyan/core/richText/html";
 import { getItemDisplayLabel } from "@banyan/core/items/fields";
 import { syncCitesWithLiveItems } from "../../modules/sandbox/items";
@@ -263,6 +264,9 @@ let editor: MonacoEditor | null = null;
 let helpDocEditor: MonacoEditor | null = null;
 let lintTimer: number | null = null;
 let lintRunId = 0;
+/** Explicit one-off checks only need consent once per editor window. */
+let manualLintApproved = false;
+let lintStatus: string | null = null;
 /** A lint pass may hold a whole source text and a child process; cap it. */
 const LINT_TIMEOUT_MS = 10_000;
 /** Whether a lint pass is running; a request during one only marks it dirty. */
@@ -281,7 +285,7 @@ let previewRefreshTimer: number | null = null;
 /** The latest preview run; an earlier run must not touch shared preview state. */
 let previewRunId = 0;
 let styleEditorAssets: StyleEditorAssets | null = null;
-let eslintCommandCandidatesCache: string[] | null | undefined;
+let eslintCommandCandidatesCache: string[] | undefined;
 let eslintConfigPathCache: string | null | undefined;
 let editorEmptyStateEl: HTMLDivElement | null = null;
 let citationRowsEmptyStateEl: HTMLDivElement | null = null;
@@ -331,7 +335,7 @@ window.addEventListener(
   "unload",
   () => {
     lintStopped = true;
-    void terminateActiveLint();
+    cancelLint();
   },
   { once: true },
 );
@@ -344,6 +348,7 @@ async function initStyleEditor(): Promise<void> {
     log.error("snippet items: load failed", e);
   }
   localizeMenuLabels();
+  syncAutoLintMenu();
   await initMenuPlaceholders();
   bindActions();
   bindShortcuts();
@@ -430,13 +435,7 @@ async function initMonaco(): Promise<void> {
       ignoredExternalDiskCode = null;
     }
     updateEditorEmptyState();
-    if (lintTimer !== null) {
-      window.clearTimeout(lintTimer);
-    }
-    lintTimer = window.setTimeout(() => {
-      void runLint();
-      lintTimer = null;
-    }, 180);
+    scheduleAutoLint();
   });
 
   if (prefersDark) {
@@ -1584,10 +1583,28 @@ async function runRuntimeAction(action: string): Promise<void> {
     return;
   }
   if (action === "run.formatLint") {
+    if (!getPref("styleEditorAutoLint") && !manualLintApproved) {
+      if (!confirmLint(false)) return;
+      manualLintApproved = true;
+    }
+    cancelLintTimer();
     applyPanelVisibility("output", true);
     setOutputMode("lint");
     await runLint();
     return;
+  }
+  if (action === "run.toggleAutoLint") {
+    const enable = !getPref("styleEditorAutoLint");
+    if (enable && !confirmLint(true)) return;
+    setPref("styleEditorAutoLint", enable);
+    syncAutoLintMenu();
+    if (enable) {
+      manualLintApproved = true;
+      if (editor?.getValue()) await runLint();
+    } else {
+      cancelLint();
+      clearLintResults();
+    }
   }
 }
 
@@ -2201,6 +2218,71 @@ async function initTemplateOptions(): Promise<void> {
   }
 }
 
+function syncAutoLintMenu(): void {
+  setMenuItemChecked("menu-run-auto-lint", getPref("styleEditorAutoLint"));
+}
+
+function confirmLint(automatic: boolean): boolean {
+  const dir = PathUtils.join(Zotero.DataDirectory.dir, "banyan");
+  return Services.prompt.confirm(
+    window as unknown as mozIDOMWindowProxy,
+    addon.data.config.addonName,
+    [
+      t("style-editor-lint-trust", { args: { dir } }),
+      t(
+        automatic
+          ? "style-editor-lint-confirm-auto"
+          : "style-editor-lint-confirm-manual",
+      ),
+    ].join("\n\n"),
+  );
+}
+
+function cancelLintTimer(): void {
+  if (lintTimer === null) return;
+  window.clearTimeout(lintTimer);
+  lintTimer = null;
+}
+
+function cancelLint(): void {
+  cancelLintTimer();
+  lintDirty = false;
+  lintRunId++;
+  void terminateActiveLint();
+}
+
+function clearLintResults(): void {
+  const model = editor?.getModel();
+  if (model) monaco?.editor.setModelMarkers(model, "banyan-style-lint", []);
+  document.getElementById("output-lint-view")?.replaceChildren();
+  if (
+    lintStatus &&
+    document.getElementById("status")?.textContent === lintStatus
+  ) {
+    setStatus(t("style-editor-status-ready"));
+  }
+  lintStatus = null;
+}
+
+function scheduleAutoLint(): void {
+  if (lintStopped || window.closed) return;
+  // Invalidate the old document even in manual mode. An already-running
+  // check may finish after the user edits or switches files.
+  cancelLintTimer();
+  lintRunId++;
+  lintDirty = false;
+  clearLintResults();
+  if (!getPref("styleEditorAutoLint") || !editor?.getValue()) return;
+  lintTimer = window.setTimeout(() => {
+    lintTimer = null;
+    if (getPref("styleEditorAutoLint")) void runLint();
+  }, 180);
+}
+
+function isCurrentLint(runId: number): boolean {
+  return !lintStopped && !window.closed && runId === lintRunId;
+}
+
 async function runLint(): Promise<void> {
   if (!editor || !monaco || lintStopped || window.closed) return;
   if (lintInFlight) {
@@ -2228,10 +2310,11 @@ async function runLintOnce(): Promise<void> {
   const model = editor.getModel();
   const code = editor.getValue();
 
-  setStatus(t("style-editor-status-lint-checking"));
+  lintStatus = t("style-editor-status-lint-checking");
+  setStatus(lintStatus);
 
-  const output = await runESLint(code);
-  if (currentRunId !== lintRunId || window.closed || lintStopped) {
+  const output = await runESLint(code, currentRunId);
+  if (!isCurrentLint(currentRunId)) {
     log.debug(
       `lint: stale result ignored (run=${currentRunId}, latest=${lintRunId})`,
     );
@@ -2241,7 +2324,8 @@ async function runLintOnce(): Promise<void> {
   if (output === null) {
     monaco.editor.setModelMarkers(model, "banyan-style-lint", []);
     renderLintResults([], { disabled: true });
-    setStatus(t("style-editor-lint-disabled"));
+    lintStatus = t("style-editor-lint-disabled");
+    setStatus(lintStatus);
     return;
   }
 
@@ -2249,26 +2333,31 @@ async function runLintOnce(): Promise<void> {
   const markers = lintItemsToModelMarkers(lintItems);
   monaco.editor.setModelMarkers(model, "banyan-style-lint", markers);
   renderLintResults(lintItems);
-  setStatus(
-    t("style-editor-status-lint-done", { args: { count: lintItems.length } }),
-  );
+  lintStatus = t("style-editor-status-lint-done", {
+    args: { count: lintItems.length },
+  });
+  setStatus(lintStatus);
 }
 
-async function runESLint(code: string): Promise<ESLintResult[] | null> {
-  const commandCandidates = await getESLintCommandCandidates();
-  if (!commandCandidates?.length) return null;
+async function runESLint(
+  code: string,
+  runId: number,
+): Promise<ESLintResult[] | null> {
+  const commandCandidates = await getESLintCommandCandidates(runId);
+  if (!isCurrentLint(runId) || !commandCandidates?.length) return null;
   const eslintConfigPath = await getESLintConfigPath();
   if (!eslintConfigPath) return null;
   // Resolving the command and the config touches the disk; the window may have
   // closed while that was pending, and the unload handler cannot stop a
   // process that does not exist yet.
-  if (window.closed || lintStopped) return null;
+  if (!isCurrentLint(runId)) return null;
   const banyanDir = PathUtils.join(Zotero.DataDirectory.dir, "banyan");
   const runtimeStrategies = buildESLintRuntimeStrategies(commandCandidates);
 
   let lastFailureMessage = "";
   for (const strategy of runtimeStrategies) {
     const attempt = await runESLintWithStrategy({
+      runId,
       code,
       strategy,
       eslintConfigPath,
@@ -2316,6 +2405,7 @@ function buildESLintRuntimeStrategies(
 }
 
 async function runESLintWithStrategy(options: {
+  runId: number;
   code: string;
   strategy: ESLintRuntimeStrategy;
   eslintConfigPath: string;
@@ -2340,7 +2430,7 @@ async function runESLintWithStrategy(options: {
     // Last check before the spawn: the caller may have awaited the config
     // prompt, and `terminateActiveLint()` cannot kill a process that was never
     // created.
-    if (window.closed || lintStopped) {
+    if (!isCurrentLint(options.runId)) {
       return { ok: false, cancelled: true, errorMessage: "lint cancelled" };
     }
     proc = await Subprocess.call({
@@ -2351,7 +2441,7 @@ async function runESLintWithStrategy(options: {
     });
     // Unload can run while Subprocess.call is pending. The finally block
     // closes the late process before any source is written to its stdin.
-    if (window.closed || lintStopped) {
+    if (!isCurrentLint(options.runId)) {
       return { ok: false, cancelled: true, errorMessage: "lint cancelled" };
     }
     activeLintProcess = proc;
@@ -2581,7 +2671,9 @@ function lintItemsToModelMarkers(items: LintItem[]): MonacoMarker[] {
   }));
 }
 
-async function getESLintCommandCandidates(): Promise<string[] | null> {
+async function getESLintCommandCandidates(
+  runId: number,
+): Promise<string[] | null> {
   if (eslintCommandCandidatesCache !== undefined) {
     return eslintCommandCandidatesCache;
   }
@@ -2594,6 +2686,7 @@ async function getESLintCommandCandidates(): Promise<string[] | null> {
       IOUtils.exists(scaffoldDefaultPath),
       Zotero.isWin ? IOUtils.exists(windowsCmdPath) : Promise.resolve(false),
     ]);
+    if (!isCurrentLint(runId)) return null;
 
     const candidates: string[] = [];
     if (Zotero.isWin && cmdExists) {
@@ -2611,7 +2704,14 @@ async function getESLintCommandCandidates(): Promise<string[] | null> {
 
     const action = promptInstallESLint(scaffoldDefaultPath);
     if (action !== "retry") {
-      eslintCommandCandidatesCache = null;
+      // A dismissed installation prompt must not reappear with every edit.
+      // The explicit Check Code action can retry without reopening the editor.
+      if (isCurrentLint(runId) && getPref("styleEditorAutoLint")) {
+        setPref("styleEditorAutoLint", false);
+        syncAutoLintMenu();
+        cancelLintTimer();
+        lintDirty = false;
+      }
       return null;
     }
   }

@@ -5,6 +5,7 @@ pref("progressTimeout", 300000);
 // tune it independently.
 pref("lockWatchdogTimeout", 300000);
 pref("styleEditorAssetsVersion", "");
+pref("styleEditorAutoLint", false);
 pref("citationDialogInitialCollectionMode", "mainLibrary");
 pref("citationDialogCollectionTreeWidth", 170);
 pref("serverTrustedOrigins", "[]");

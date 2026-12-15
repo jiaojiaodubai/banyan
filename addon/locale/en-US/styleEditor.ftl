@@ -53,20 +53,24 @@ style-editor-preview-note-reference-label = Note reference
 style-editor-preview-note-text-label = Note text
 style-editor-error-prefix = Error
 style-editor-lint-no-issues = No lint issues
-style-editor-lint-disabled = ESLint is disabled
+style-editor-lint-disabled = ESLint did not run. After setup, choose Run → Check Code to try again.
+style-editor-lint-trust = Each check passes your style code through standard input to the local ESLint program in this folder.
+  { $dir }
+  ESLint loads eslint.config.mjs and plugins outside the style sandbox. Continue only if you trust the program, configuration and plugins in this folder.
+style-editor-lint-confirm-manual = Allow manual ESLint checks in this editor window?
+style-editor-lint-confirm-auto = Run ESLint automatically when you load or edit a style? Banyan remembers this setting. You can turn it off in the Run menu.
 style-editor-lint-group-errors = Errors ({ $count })
 style-editor-lint-group-warnings = Warnings ({ $count })
 style-editor-preview-findings = Sandbox ({ $count })
 style-editor-preview-console = Console
 style-editor-lint-btn-open-node = Open Node.js Download
 style-editor-lint-btn-retry = Try Again
-style-editor-lint-btn-ignore-once = Ignore This Time
-style-editor-lint-install-eslint = ESLint cannot run because the executable was not found: { $path }.
-  Complete the setup with these steps:
-  1. If Node.js is not installed, install Node.js first.
-  2. Open a terminal and go to: { $dir }
-  3. Run: pnpm install
-  Then return to the editor and choose "Try Again".
+style-editor-lint-btn-ignore-once = Skip Setup
+style-editor-lint-install-eslint = Banyan could not find ESLint at { $path }.
+  Code checks are optional. Banyan does not install dependencies automatically. Skipping setup turns off automatic checks. Editing and preview still work.
+  1. Make sure Node.js and pnpm are installed.
+  2. In a terminal, open { $dir } and check that you trust its package.json and dependencies.
+  3. Run pnpm install to download and install dependencies, then return to the editor and choose “Try Again”.
 
 style-editor-menu-file = File
 style-editor-menu-file-accesskey = F
@@ -100,6 +104,7 @@ style-editor-menu-run = Run
 style-editor-menu-run-accesskey = R
 style-editor-menu-run-refresh-preview = Refresh Preview
 style-editor-menu-run-lint = Check Code
+style-editor-menu-run-auto-lint = Check Code Automatically
 
 style-editor-menu-help = Help
 style-editor-menu-help-accesskey = H

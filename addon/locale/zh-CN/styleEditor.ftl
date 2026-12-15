@@ -53,20 +53,24 @@ style-editor-preview-note-reference-label = 脚注标记
 style-editor-preview-note-text-label = 脚注正文
 style-editor-error-prefix = 错误
 style-editor-lint-no-issues = 无 lint 问题
-style-editor-lint-disabled = ESLint 已禁用
+style-editor-lint-disabled = 未运行 ESLint。安装完成后可选择“运行 → 检查代码”重试。
+style-editor-lint-trust = 检查时，Banyan 会通过标准输入将样式代码传给此目录中的本地 ESLint 程序。
+  { $dir }
+  ESLint 会在样式沙箱外加载 eslint.config.mjs 和插件。请确认你信任此目录中的程序、配置和插件。
+style-editor-lint-confirm-manual = 允许在当前编辑器窗口中手动运行 ESLint 吗？
+style-editor-lint-confirm-auto = 允许在载入和编辑样式时自动运行 ESLint 吗？此设置会保留，可在“运行”菜单中关闭。
 style-editor-lint-group-errors = 错误（{ $count }）
 style-editor-lint-group-warnings = 警告（{ $count }）
 style-editor-preview-findings = 沙箱反馈（{ $count }）
 style-editor-preview-console = 控制台
 style-editor-lint-btn-open-node = 打开 Node.js 下载页
 style-editor-lint-btn-retry = 重试
-style-editor-lint-btn-ignore-once = 本次忽略
-style-editor-lint-install-eslint = 无法运行 ESLint，未找到可执行文件：{ $path }。
-  请按以下步骤完成安装：
-  1. 如果尚未安装 Node.js，请先安装 Node.js。
-  2. 打开终端并进入目录：{ $dir }
-  3. 运行：pnpm install
-  完成后返回编辑器并点击“重试”。
+style-editor-lint-btn-ignore-once = 暂不安装
+style-editor-lint-install-eslint = 未找到本地 ESLint 程序 { $path }。
+  代码检查是可选功能。Banyan 不会自动安装依赖。跳过安装会关闭自动检查，仍可编辑和预览样式。
+  1. 确认已安装 Node.js 和 pnpm。
+  2. 在终端中进入 { $dir }，确认你信任该目录中的 package.json 和依赖。
+  3. 运行 pnpm install 下载并安装依赖，然后回到编辑器点击“重试”。
 
 style-editor-menu-file = 文件
 style-editor-menu-file-accesskey = F
@@ -100,6 +104,7 @@ style-editor-menu-run = 运行
 style-editor-menu-run-accesskey = R
 style-editor-menu-run-refresh-preview = 刷新预览
 style-editor-menu-run-lint = 检查代码
+style-editor-menu-run-auto-lint = 自动检查代码
 
 style-editor-menu-help = 帮助
 style-editor-menu-help-accesskey = H

@@ -10,6 +10,7 @@ declare namespace _ZoteroTypes {
       "progressTimeout": number;
       "lockWatchdogTimeout": number;
       "styleEditorAssetsVersion": string;
+      "styleEditorAutoLint": boolean;
       "citationDialogInitialCollectionMode": string;
       "citationDialogCollectionTreeWidth": number;
       "serverTrustedOrigins": string;
