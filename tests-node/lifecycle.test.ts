@@ -1,6 +1,5 @@
 import { assert } from "chai";
 import {
-  acquireAll,
   createResourceScope,
   deferTimer,
   listen,
@@ -219,110 +218,6 @@ describe("resource lifecycle", function () {
         target.added.length,
         "every registration in a disposed scope must have a matching removal",
       );
-    });
-  });
-
-  describe("acquireAll", function () {
-    class Closeable {
-      closed = false;
-
-      constructor(
-        readonly name: string,
-        private readonly closedOrder: string[],
-      ) {}
-
-      close(): void {
-        this.closed = true;
-        this.closedOrder.push(this.name);
-      }
-    }
-
-    function opener(
-      name: string,
-      closedOrder: string[],
-      throwOnOpen = false,
-    ): () => Closeable {
-      return () => {
-        if (throwOnOpen) {
-          throw new Error(`cannot open ${name}`);
-        }
-        return new Closeable(name, closedOrder);
-      };
-    }
-
-    it("returns every opened resource in acquisition order", function () {
-      const closed: string[] = [];
-      const acquired = acquireAll([
-        opener("first", closed),
-        opener("second", closed),
-      ]);
-
-      assert.deepEqual(
-        acquired.map((resource) => resource.name),
-        ["first", "second"],
-      );
-      assert.isEmpty(closed, "a successful acquisition closes nothing");
-    });
-
-    it("closes the resources opened before a failure and rethrows", function () {
-      const closed: string[] = [];
-      const failure = new Error("third open failed");
-      const openers = [
-        opener("first", closed),
-        opener("second", closed),
-        () => {
-          throw failure;
-        },
-        opener("fourth", closed),
-      ];
-
-      let thrown: unknown;
-      try {
-        acquireAll(openers);
-      } catch (error) {
-        thrown = error;
-      }
-      assert.strictEqual(
-        thrown,
-        failure,
-        "the original error must reach the caller",
-      );
-      assert.deepEqual(
-        closed,
-        ["first", "second"],
-        "already-opened resources close in acquisition order",
-      );
-      assert.isFalse(closed.includes("fourth"), "later openers never ran");
-    });
-
-    it("keeps unwinding when a rollback close throws", function () {
-      const closed: string[] = [];
-      const failure = new Error("open failed");
-      const acquired: Closeable[] = [];
-
-      assert.throws(() =>
-        acquireAll([
-          () => {
-            const resource = new Closeable("first", closed);
-            acquired.push(resource);
-            return resource;
-          },
-          () => {
-            const resource = new Closeable("second", closed);
-            resource.close = () => {
-              throw new Error("close failed too");
-            };
-            acquired.push(resource);
-            return resource;
-          },
-          () => {
-            throw failure;
-          },
-        ]),
-      );
-
-      assert.deepEqual(closed, ["first"]);
-      assert.isTrue(acquired[0].closed);
     });
   });
 });

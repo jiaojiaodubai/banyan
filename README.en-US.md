@@ -92,9 +92,8 @@ them from **Zotero settings → Banyan → Add-ins**:
 - **Close the host application first** (Word or WPS) when installing or
   uninstalling, then start it again for the change to take effect.
 - **While using it**, keep Zotero running with the Banyan plugin enabled.
-- **On first use** the host application asks for authorization (Word may also
-  ask to enable macros/content, and on macOS you must trust the local HTTPS
-  certificate); approve the prompts to continue.
+- **On first use**, Word may ask you to enable macros. Check that the template
+  came from your installed copy of Banyan before you allow it.
 
 ### Writing workflow
 

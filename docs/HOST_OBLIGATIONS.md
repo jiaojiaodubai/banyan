@@ -150,7 +150,7 @@ window/bundle。窗口关闭后实例的执行上下文已经不可用：`genera
 | 对话框宿主树与 observer、surrogate item                 | 对话框窗口（打开时）         | 该窗口 `unload`（必须在首个 `await` 之前注册）；surrogate item 同时 `unload` | `test/`：init 期间关窗后 opener promise 结算、泄漏列表无新增；`Zotero.Items.get(fakeId)` 为 `false`                   |
 | HTTP 请求 body、限流桶、连接流                          | 请求（endpoint 入口）        | 响应写出/错误/断连；鉴权与体积上限放在读 body 之前                           | `tests-node/`：未信任来源在读体前被拒（spy 断言 body 未读）；真实 GUI：近 20 MB 请求的峰值观察                        |
 | 延迟打开的窗口/进度窗                                   | 打开方（`open()`）           | `close()`/`shutdown`，并取消挂起的延迟定时器                                 | `tests-node/`：fake clock 下无 pending timer；真实 GUI：操作结束后无残留进度窗                                        |
-| 子进程（ESLint 等）、代理流                             | 发起窗口/连接                | 超时、kill、关窗、`onShutdown`；建连失败逐个关闭已打开流                     | `tests-node/`：注入 spawn + fake clock 断言超时后 kill；真实 GUI：关窗后任务管理器无残留 node 进程                    |
+| 子进程（ESLint 等）                                     | 发起窗口                     | 超时、kill、关窗、`onShutdown`                                               | `tests-node/`：注入 spawn + fake clock 断言超时后 kill；真实 GUI：关窗后任务管理器无残留 node 进程                    |
 | 宿主缓存对象（`Zotero.Items.registerObject`）           | 创建它的对话框               | 对话框 `unload` / 重刷前 `Zotero.Items.unload(ids)`                          | `test/`：关闭后 `Zotero.Items.get(2_000_000_000 + i)` 为 `false`                                                      |
 
 跨 realm 的可执行对象仍适用上一节：缓存留在创建它的 bundle，共享索引只保存可序列化元数据；

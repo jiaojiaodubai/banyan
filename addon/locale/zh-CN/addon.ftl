@@ -46,7 +46,3 @@ inaccessible-items-desc-invalid-uri = 条目 URI 格式无效
 server-origin-auth-intro = { $clientName } 正在请求访问 Banyan 的本地端点。
 server-origin-auth-origin = 来源：{ $origin }
 server-origin-auth-prompt = 是否允许此来源发送 Banyan 集成请求？
-
-server-cert-trust-intro = Word for Mac 需要可信的本地 HTTPS 端点才能与 Banyan 通信。
-server-cert-trust-explanation = Banyan 会向你的登录 Keychain 添加一个私有的、安装专用的证书颁发机构。它仅用于 https://localhost，卸载 Word 加载项时可将其移除。
-server-cert-trust-prompt = 是否继续？

@@ -87,8 +87,6 @@ import {
   stripContextDecisions,
 } from "../refreshDecisions";
 
-import { initializeHttpsProxy, stopHttpsProxy } from "./httpsProxy";
-
 import { useL10n } from "../../utils/locale";
 
 import { createLogger } from "../../utils/logger";
@@ -1043,7 +1041,7 @@ function handleRefreshRequest(
 
  */
 
-export function registerEndpoints(): void {
+export function initializeServer(): void {
   // Enable CORS before registering endpoints
 
   enableBanyanCORS({
@@ -1501,21 +1499,7 @@ export function registerEndpoints(): void {
   });
 }
 
-export async function initializeServer(): Promise<void> {
-  registerEndpoints();
-
-  try {
-    const httpPort = Number(Zotero.Prefs.get("httpServer.port"));
-
-    await initializeHttpsProxy(httpPort);
-  } catch (error) {
-    log.error("HTTPS proxy initialization failed", error);
-  }
-}
-
 export function shutdownServer(): void {
-  stopHttpsProxy();
-
   restoreBanyanCORSPatch();
 
   unregisterEndpoints();

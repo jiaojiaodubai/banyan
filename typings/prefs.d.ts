@@ -13,8 +13,6 @@ declare namespace _ZoteroTypes {
       "citationDialogInitialCollectionMode": string;
       "citationDialogCollectionTreeWidth": number;
       "serverTrustedOrigins": string;
-      "httpsProxyEnabled": boolean;
-      "httpsProxyState": string;
       "itemMenuStyleId": string;
       "lastUsedStyleId": string;
       "extraValueColumnKey": string;

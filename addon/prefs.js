@@ -8,8 +8,6 @@ pref("styleEditorAssetsVersion", "");
 pref("citationDialogInitialCollectionMode", "mainLibrary");
 pref("citationDialogCollectionTreeWidth", 170);
 pref("serverTrustedOrigins", "[]");
-pref("httpsProxyEnabled", false);
-pref("httpsProxyState", "");
 
 // Which style's ITEM_FIELD_PRESETS / ITEM_FIELD_VALIDATORS feed the item
 // context menu: "" follows the last style parsed for rendering, "-" disables

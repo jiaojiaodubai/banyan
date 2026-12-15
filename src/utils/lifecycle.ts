@@ -147,37 +147,3 @@ export function deferTimer(callback: () => void, delayMs: number): Teardown {
   const timer = setTimeout(callback, delayMs) as unknown as number;
   return () => clearTimeout(timer);
 }
-
-/**
- * Run several acquisitions as one unit: if a later opener throws, close the
- * resources already opened in the order they were acquired and rethrow the
- * original error.
- *
- * This is the missing trap between `defer()` (which handles resources acquired
- * one by one) and APIs that acquire a list of objects in a single expression,
- * like the four Gecko streams of the HTTPS proxy bridge. There, an exception
- * on the third `openInputStream()` left the first two streams and the target
- * transport to garbage collection, while the caller only saw the error and
- * closed the client half.
- */
-export function acquireAll<T extends { close(): void }>(
-  openers: ReadonlyArray<() => T>,
-): T[] {
-  const acquired: T[] = [];
-  try {
-    for (const open of openers) {
-      acquired.push(open());
-    }
-    return acquired;
-  } catch (error) {
-    for (const resource of acquired) {
-      try {
-        resource.close();
-      } catch {
-        // The peer may already have closed its half; the original error is the
-        // one the caller has to see.
-      }
-    }
-    throw error;
-  }
-}

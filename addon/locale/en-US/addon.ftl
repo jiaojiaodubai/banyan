@@ -46,7 +46,3 @@ inaccessible-items-desc-invalid-uri = The item URI format is invalid
 server-origin-auth-intro = { $clientName } is requesting access to Banyan's local endpoints.
 server-origin-auth-origin = Origin: { $origin }
 server-origin-auth-prompt = Allow this origin to send Banyan integration requests?
-
-server-cert-trust-intro = Word for Mac requires a trusted local HTTPS endpoint to communicate with Banyan.
-server-cert-trust-explanation = Banyan will add a private, installation-specific certificate authority to your login Keychain. It is used only for https://localhost and can be removed when the Word add-in is uninstalled.
-server-cert-trust-prompt = Continue?

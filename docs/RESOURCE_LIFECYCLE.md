@@ -40,7 +40,6 @@
 | 对话框/面板：DOM 监听、宿主树、opener promise、surrogate items         | 对话框窗口     | 窗口打开时；unload 注册在首个 await 之前 | 该窗口的 `unload`                                                                 | 用户抢关、init 抛错、取消路径必须有兜底 |
 | 设置窗口（prefs pane）                                                 | 设置窗口       | `onPrefsWindowLoad`                      | 该窗口的 `unload`，同时清空 `addon.data.prefs.window`                             | 关闭设置窗口后不得再持有 pane 文档      |
 | HTTP 请求：body、限流桶、socket                                        | 请求           | endpoint 入口                            | 响应写出 / 错误 / 断连 / 超时                                                     | 鉴权与体积上限必须放在读 body 之前      |
-| 代理连接：transport 与四条 stream                                      | 连接           | `bridgeConnection`                       | `connection.close()`；建连失败逐个回滚                                            | 半开流不能指望 GC 回收                  |
 | 延迟打开的窗口、进度条                                                 | 打开方         | `open()`                                 | `close()` / shutdown / 该窗口 unload                                              | 延迟定时器句柄与已开窗口都要跟踪        |
 | 子进程（ESLint 等）                                                    | 发起它的窗口   | spawn 时                                 | 进程结束 / 超时 / 关窗 / `onShutdown`                                             | 必须 kill 在飞进程                      |
 | 宿主缓存对象（`Zotero.Items.registerObject`）                          | 创建它的对话框 | 创建 surrogate item 时                   | 对话框 `unload` / 重刷前                                                          | 必须 `Zotero.Items.unload(ids)`         |
@@ -86,7 +85,6 @@
 | `scope.disposed` / `scope.size`           | 守卫与诊断；不要用于业务分支                                                                          |
 | `listen(target, type, listener, options)` | 添加事件监听并返回移除函数；add/remove 自动使用同一 capture 标志                                      |
 | `deferTimer(callback, delayMs)`           | `setTimeout` 的 teardown 版本；`setTimeout(..., 0)` 的延迟开窗同样适用                                |
-| `acquireAll(openers)`                     | 批量获取一组 closeable 资源；任一 opener 抛错时回滚已打开项并重抛原始错误                             |
 
 `ResourceScope` 的关键语义（实现见 `src/utils/lifecycle.ts`）：
 
@@ -123,9 +121,6 @@ async function init(): Promise<void> {
   `Set<Window>`。
 - 其他清理（observer id、子进程、窗口 `close()`、`Zotero.Items.unload`、缓存 `delete`）
   → `scope.defer()`。
-- 批量获取、中途可能失败（例如一次打开多条代理流）：用 `acquireAll(openers)`。它按顺序打开
-  一组 closeable 资源，任一 opener 抛错时按打开顺序 `close()` 已获取项后原样重抛，调用方
-  不需要再手写回滚循环，也不允许在业务模块里复制另一套实现。
 
 **`using` / `DisposableStack`：运行时可用，但只负责词法作用域内的资源**：
 
@@ -308,7 +303,7 @@ Zotero 官方开发文档对两条路径都有明确要求：`onMainWindowUnload
 - **识别信号**：`Subprocess.call` / `exec` 无 `timeout`、无 abort；多资源数组一次打开，
   中途失败没有逐个回滚；`close()` 只处理 happy path；延迟打开的窗口未进任何跟踪集合。
 - **正确形态**：起进程就带超时（`Promise.race` + kill，或宿主/moz 的 timeout 选项），
-  上一个仍在飞的进程先 kill；每个连接的所有流在失败时逐个 `close()`，并关闭 transport；
+  上一个仍在飞的进程先 kill；流打开失败时逐个关闭已经打开的句柄；
   窗口打开进 scope 或 `Set<Window>`，shutdown 遍历关闭。
 
 ### 4.8 sandbox 实例瞬时峰值
@@ -481,13 +476,12 @@ close 之后冒出来。
 | 5   | 缓存只有 get/set，被删除/改名对象仍被持有                  | tests-node                       | `delete(id)` 后 `get(id, 任意 epoch) === undefined`；缓存条目数有界                     |
 | 6   | 为未变化输入重建重型实例（沙箱、编译产物）                 | Zotero 进程内（计数包装）        | 无变更重载时创建次数 == 0（或 == 变更数），而不是输入总数                               |
 | 7   | 鉴权/校验前缓冲大请求体                                    | tests-node（抽纯判定函数）       | 未信任来源 + 超限 body 在读取前被拒；spy 断言 body 读取未被调用                         |
-| 8   | 建连中途失败留下半开句柄                                   | tests-node（DI open/close）      | 第 N 个 open 抛错后 `opened.length === closed.length`，且 transport 被关闭              |
-| 9   | 延迟 timer 打开未跟踪的窗口/句柄                           | tests-node（注入 clock）+ 进程内 | `open(); open(); close()` 后 pending timer 为 0、所有已开窗口 closed；枚举无残留窗口    |
-| 10  | 宿主全局缓存对象注册后不注销                               | Zotero 进程内                    | 关闭后宿主 `get(该假 id)` 为 `false`；重复打开不累积注册                                |
-| 11  | 子进程无超时/取消                                          | tests-node（DI spawn + clock）   | 进程永不退出时，超时后 kill 被调用、promise settle；关窗/dispose 时在飞进程被 kill      |
+| 8   | 延迟 timer 打开未跟踪的窗口/句柄                           | tests-node（注入 clock）+ 进程内 | `open(); open(); close()` 后 pending timer 为 0、所有已开窗口 closed；枚举无残留窗口    |
+| 9   | 宿主全局缓存对象注册后不注销                               | Zotero 进程内                    | 关闭后宿主 `get(该假 id)` 为 `false`；重复打开不累积注册                                |
+| 10  | 子进程无超时/取消                                          | tests-node（DI spawn + clock）   | 进程永不退出时，超时后 kill 被调用、promise settle；关窗/dispose 时在飞进程被 kill      |
 
-说明：第 6、7、8、9、11 项通常需要先把启动/定时/网络逻辑抽成可注入的 helper（clock、
-spawn、openWindow、open/close 工厂）；把可测试性作为实现的验收条件之一，而不是事后补测。
+说明：第 6、7、8、10 项通常需要先把启动/定时/网络逻辑抽成可注入的 helper（clock、
+spawn、openWindow）；把可测试性作为实现的验收条件之一，而不是事后补测。
 第 3、5 项是纯函数，优先在 tests-node 锁死。
 
 ### 6.4 测试反模式
