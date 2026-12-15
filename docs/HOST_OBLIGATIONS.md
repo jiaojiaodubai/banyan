@@ -72,6 +72,12 @@ Gecko 隔离环境：
 - `syncContextsWithLiveItems` 在调用 `generate()` 前刷新引用上下文。
 - `getItemWithMergeFallback` 按 Zotero 的 URI 合并查找规则解析已合并条目。
 
+文档条目检查和刷新不得写入文库或等待用户选择。修复请求单独打开 Zotero 窗口，
+由主窗口保存本次扫描结果。只有用户点击「应用」后，才能将本次选中的条目加入
+「我的文库」。取消、关闭、未选及不在本次列表内的条目均不写入。前端只接收处理
+结果并更新文档。路由范围由 `test/documentItemsRoutes.test.ts` 检查，选择、恢复与
+逐条失败由 `tests-node/documentItemsRepair.test.ts` 检查。
+
 ## 诊断与请求调度
 
 - `logStyleMessage` 将 trace/info 写入调试输出；warn/error 同时写入调试输出和错误控制台。

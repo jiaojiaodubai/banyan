@@ -43,11 +43,6 @@ export type RouteTable = {
     req: DocumentItemsRequestData;
     res: DocumentItemsResponseData;
   };
-  "document-items/import": {
-    req: DocumentItemsImportRequestData;
-    res: DocumentItemsImportResponseData;
-  };
-
   "document-items/repair": {
     req: DocumentItemsRepairRequestData;
     res: DocumentItemsRepairResponseData;
@@ -170,24 +165,7 @@ export type DocumentItemsResponseData = {
   items: DocumentItemInfo[];
 };
 
-/**
- * Import cross-library items into the current library
- * (`POST /banyan/document-items/import`).
- *
- * Items are cloned from their cached metadata; the response maps each old URI
- * to the newly created item so the front-end can rewrite field data before
- * refreshing.
- */
-export type DocumentItemsImportRequestData = {
-  documentId: string;
-  contexts: RefreshContextData[];
-  /**
-   * URIs to import. Omit the field to import every importable item; an
-   * explicit empty array imports nothing.
-   */
-  uris?: string[];
-};
-
+/** A repair performed in Zotero, ready for the client to relink in the document. */
 export type ImportedDocumentItem = {
   oldUri: string;
   newUri: string;
@@ -198,28 +176,15 @@ export type ImportedDocumentItem = {
   restored?: boolean;
 };
 
-export type DocumentItemsImportFailure = {
-  uri: string;
-  message: string;
-};
+export type DocumentItemsRepairRequestData = DocumentItemsRequestData;
 
-export type DocumentItemsImportResponseData = {
-  imported: ImportedDocumentItem[];
-  failed: DocumentItemsImportFailure[];
-};
-
-/** Actions returned by the plugin-owned document-items dialog (mode B). */
-export type DocumentItemsRepairAction =
-  { kind: "import"; uris: string[] } | { kind: "document-only"; uri: string };
-
-export type DocumentItemsRepairRequestData = {
-  documentId: string;
-  contexts: RefreshContextData[];
-};
-
+/** Cancel returns null. Only Zotero's repair dialog can authorize a write. */
 export type DocumentItemsRepairResponseData = {
-  actions: DocumentItemsRepairAction[];
-};
+  imported: ImportedDocumentItem[];
+  failed: { uri: string; message: string }[];
+  /** Persist these URIs as document-only in the corresponding citation sources. */
+  documentOnly: string[];
+} | null;
 
 export type RefreshRequestData = {
   documentId: string;
@@ -240,8 +205,8 @@ export type RefreshRequestData = {
  *
  * Warnings never change the HTTP status and never require user input: the
  * refresh still returns a complete `citations` + `bibliography` payload, and the
- * front-end can decide how/when to surface the affected items (for example in a
- * document-items review UI). `reason` mirrors `InaccessibleReason` in
+ * front-end can decide how/when to surface the affected items and request
+ * the Zotero repair dialog. `reason` mirrors `InaccessibleReason` in
  * `src/utils/uri.ts`; it is repeated here so this contract file stays standalone.
  *
  * Old front-ends that do not know this field simply ignore it.
@@ -261,7 +226,7 @@ export type RefreshResponseData = {
   bibliography: BibliographyLine[];
   /**
    * Non-blocking refresh warnings. The payload is always complete; warnings
-   * only annotate items the front-end should offer to repair/import later.
+   * identify items that can be reviewed separately in Zotero.
    */
   warnings?: RefreshWarning[];
 };

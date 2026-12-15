@@ -1,8 +1,13 @@
 import type { Cite, CitationContext } from "@banyan/core/types/style";
 
-import type { RefreshWarning } from "../../typings/server";
+import type {
+  DocumentItemsRepairResponseData,
+  RefreshWarning,
+} from "../../typings/server";
 
 import { getZoteroItemUri, ZOTERO_ITEM_URI_KEY } from "./sandbox/items";
+
+import { recoverItemAfterFailedSave } from "./extraFieldWrite";
 
 import { useL10n } from "../utils/locale";
 
@@ -128,7 +133,7 @@ export async function scanInaccessibleItems(
 
  * complete `citations` + `bibliography` payload and annotates unresolved items
 
- * here, so the front-end can offer repair/import later. `scanInaccessibleItems`
+ * here for a separate Zotero repair dialog. `scanInaccessibleItems`
 
  * already de-duplicates by URI, so this is one warning per distinct item.
 
@@ -342,81 +347,52 @@ export async function showInaccessibleItemsDialog(
   return actions[result]?.action ?? "cancel";
 }
 
-/**
-
- * Import inaccessible items to the current user's library
-
- *
-
- * This creates new items in the user's library based on the cached item data
-
- * from the citation context. The new items will have different URIs but the
-
- * same metadata.
-
- *
-
- * @param inaccessibleItems - Array of inaccessible item information
-
- * @returns Map of old URI to new item
-
- */
-
 export type ImportInaccessibleFailure = {
   uri: string;
-
   message: string;
 };
 
 export type ImportInaccessibleResult = {
   restored: Set<string>;
   imported: Map<string, Zotero.Item>;
-
   failed: ImportInaccessibleFailure[];
 };
 
-/**
+/** Apply a single confirmed selection against the exact rows shown by Zotero. */
+export async function applyDocumentItemsRepair(
+  rows: InaccessibleItemInfo[],
+  selected: string[] | null,
+): Promise<DocumentItemsRepairResponseData> {
+  if (selected === null) return null;
 
- * Select the cross-library items the caller asked to import.
+  const wanted = new Set(selected);
+  const seen = new Set<string>();
+  const approved: InaccessibleItemInfo[] = [];
+  const documentOnly: string[] = [];
+  for (const row of rows) {
+    if (seen.has(row.uri)) continue;
+    seen.add(row.uri);
+    if (wanted.has(row.uri)) approved.push(row);
+    else documentOnly.push(row.uri);
+  }
 
- *
-
- * `uris === undefined` means "all cross-library items"; an explicit empty
-
- * array means "import nothing". The distinction matters for idempotent callers.
-
- */
-
-export function selectRepairableItems(
-  items: InaccessibleItemInfo[],
-  uris?: string[],
-): InaccessibleItemInfo[] {
-  const wanted = Array.isArray(uris) ? new Set(uris) : null;
-  return items.filter((info) => wanted === null || wanted.has(info.uri));
+  const { imported, restored, failed } =
+    await importInaccessibleItems(approved);
+  return {
+    imported: Array.from(imported, ([oldUri, item]) => ({
+      oldUri,
+      newUri: Zotero.URI.getItemURI(item),
+      itemId: item.id,
+      key: item.key,
+      libraryID: item.libraryID,
+      restored: restored.has(oldUri),
+    })),
+    failed,
+    documentOnly,
+  };
 }
 
-/**
-
- * Import inaccessible items to the current user's library.
-
- *
-
- * Only cross-library items carry usable cached metadata. Each item is saved in
-
- * its own transaction (`saveTx`) so one bad entry cannot roll back the rest;
-
- * failures are returned to the caller instead of only being logged.
-
- *
-
- * Identity: this intentionally does not auto-reuse by DOI/ISBN. The official
-
- * Citation Explorer "Add to Library" clones the item; identifier-based reuse
-
- * would conflate a bookSection with its parent book (shared ISBN).
-
- */
-
+/** Save each confirmed item separately so one failure cannot undo other repairs. */
 export async function importInaccessibleItems(
   inaccessibleItems: InaccessibleItemInfo[],
 ): Promise<ImportInaccessibleResult> {
@@ -426,34 +402,33 @@ export async function importInaccessibleItems(
 
   const failed: ImportInaccessibleFailure[] = [];
 
-  // Every selected item is repairable: restore it when it is a trashed item in
-  // My Library, otherwise clone it. The dialog does not split by reason, so
-  // the list must not be filtered here either.
-
-  const itemsToImport = inaccessibleItems;
-
-  if (itemsToImport.length === 0) {
-    log.info(
-      `import: complete ${imported.size}/${restored.size}/${failed.length}`,
-    );
-    return { imported, restored, failed };
-  }
-
-  for (const info of itemsToImport) {
+  for (const info of inaccessibleItems) {
     try {
-      if (info.canRestore && info.itemId) {
-        const existing = Zotero.Items.get(info.itemId);
+      if (info.canRestore) {
+        // The dialog promised a restore. A stale selection must not silently
+        // create a duplicate when the original has left the user's trash.
+        const existing = info.itemId && Zotero.Items.get(info.itemId);
         if (
-          existing &&
-          existing.deleted &&
-          existing.libraryID === Zotero.Libraries.userLibraryID
+          !existing ||
+          !existing.deleted ||
+          existing.libraryID !== Zotero.Libraries.userLibraryID
         ) {
-          existing.deleted = false;
-          await existing.saveTx();
-          imported.set(info.uri, existing);
-          restored.add(info.uri);
-          continue;
+          throw new Error("The selected item is no longer restorable");
         }
+        existing.deleted = false;
+        try {
+          if ((await existing.saveTx()) === false) {
+            throw new Error("Could not restore the selected item");
+          }
+        } catch (error) {
+          await recoverItemAfterFailedSave(existing, () => {
+            existing.deleted = true;
+          });
+          throw error;
+        }
+        imported.set(info.uri, existing);
+        restored.add(info.uri);
+        continue;
       }
       const cachedItem = info.cite.item;
 
@@ -547,7 +522,9 @@ export async function importInaccessibleItems(
           newItem.addTag(tag);
         }
       }
-      await newItem.saveTx();
+      if ((await newItem.saveTx()) === false) {
+        throw new Error("Could not save the new item");
+      }
 
       imported.set(info.uri, newItem);
     } catch (e) {

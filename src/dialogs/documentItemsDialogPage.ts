@@ -11,11 +11,7 @@ import { applyZoteroUIProperties } from "../utils/uiProperties";
 
 import { useL10n } from "../utils/locale";
 
-import {
-  buildDocumentItemsRows,
-  readDocumentItemsIO,
-  type DocumentItemsRepairAction,
-} from "./documentItemsDialog";
+import { readDocumentItemsIO } from "./documentItemsDialog";
 
 const t = useL10n(["documentItemsDialog.ftl"]);
 
@@ -58,6 +54,7 @@ const pending = new Map<string, PendingKind>();
 let rowSerial = 0;
 
 let settled = false;
+let rowsReady = false;
 
 /**
  * Release a collection tree's host observers and DOM. Split out from
@@ -97,7 +94,7 @@ window.addEventListener("unload", () => {
   rejectOrResolve(null);
 });
 
-function rejectOrResolve(actions: DocumentItemsRepairAction[] | null): void {
+function rejectOrResolve(selected: string[] | null): void {
   if (settled) {
     return;
   }
@@ -110,7 +107,7 @@ function rejectOrResolve(actions: DocumentItemsRepairAction[] | null): void {
 
   settled = true;
 
-  io?.deferred.resolve(actions);
+  io?.deferred.resolve(selected);
 }
 
 function selectedRows(): Row[] {
@@ -158,7 +155,7 @@ function updateToolbar(): void {
   const applyButton = document.querySelector<HTMLButtonElement>("#apply");
 
   if (applyButton) {
-    applyButton.disabled = rows.length === 0;
+    applyButton.disabled = !rowsReady || rows.length === 0;
   }
 
   const selectAll = document.querySelector<HTMLInputElement>("#select-all");
@@ -563,6 +560,7 @@ async function refreshItems(): Promise<void> {
 
   try {
     await itemsView.changeCollectionTreeRow(makeCollectionTreeRow(items));
+    rowsReady = true;
   } catch (error) {
     Zotero.logError(error as Error);
   }
@@ -583,13 +581,8 @@ async function loadRows(): Promise<void> {
   }
 
   try {
-    rows = await buildDocumentItemsRows(io.contexts);
-
-    if (window.closed || settled) {
-      disposeItemsView();
-      return;
-    }
-
+    updateToolbar();
+    rows = io.rows;
     pending.clear();
 
     for (const row of rows) {
@@ -617,24 +610,11 @@ async function loadRows(): Promise<void> {
 }
 
 function applyActions(): void {
-  const imports: string[] = [];
-
-  const actions: DocumentItemsRepairAction[] = [];
-
-  for (const [uri, kind] of pending) {
-    if (kind === "import") {
-      imports.push(uri);
-    } else {
-      actions.push({ kind, uri });
-    }
-  }
-
-  if (imports.length > 0) {
-    actions.push({ kind: "import", uris: imports });
-  }
-
-  rejectOrResolve(actions);
-
+  if (!rowsReady || settled || !rows.length) return;
+  const selected = rows
+    .filter((row) => pending.get(row.uri) === "import")
+    .map((row) => row.uri);
+  rejectOrResolve(selected);
   window.close();
 }
 

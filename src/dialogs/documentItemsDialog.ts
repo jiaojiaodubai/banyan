@@ -1,17 +1,8 @@
-import type { CitationContext } from "@banyan/core/types/style";
-
-import { normalizeCitationContexts } from "@banyan/core/validation/contexts";
-
+import type { DocumentItemsRepairResponseData } from "../../typings/server";
 import {
-  collectContextDecisions,
-  collectIgnoredUris,
-} from "../modules/refreshDecisions";
-
-import {
-  scanInaccessibleItems,
+  applyDocumentItemsRepair,
   type InaccessibleItemInfo,
 } from "../modules/inaccessibleItems";
-
 import {
   activateSingletonDialog,
   findWindowByName,
@@ -20,46 +11,23 @@ import {
   unwrapDialogIO,
 } from "../utils/window";
 
-import { createLogger } from "../utils/logger";
-
-const log = createLogger("document-items-dialog");
-
 export const DOCUMENT_ITEMS_DIALOG_NAME = "banyan-document-items-dialog";
 
-export type DocumentItemsRepairAction =
-  { kind: "import"; uris: string[] } | { kind: "document-only"; uri: string };
-
 export type DocumentItemsRepairIO = {
-  documentId: string;
-
-  contexts: CitationContext[];
-
+  rows: InaccessibleItemInfo[];
   deferred: {
-    promise: Promise<DocumentItemsRepairAction[] | null>;
-
-    resolve: (actions: DocumentItemsRepairAction[] | null) => void;
+    resolve: (selected: string[] | null) => void;
   };
 };
 
 /**
-
- * Open the plugin-owned document-items dialog and wait for the user's actions.
-
- *
-
- * The word processor waits for this promise (mode B): the dialog only collects
-
- * actions; the front-end applies them to field data after it closes. This keeps
-
- * field data the single durable source and avoids a cross-process pending queue.
-
+ * Keep the scan and the write in the opener. The dialog only chooses URIs
+ * from this snapshot and releases its tree before any save can notify it.
  */
-
 export async function openDocumentItemsRepairDialog(
-  documentId: string,
-
-  contexts: CitationContext[],
-): Promise<DocumentItemsRepairAction[] | null> {
+  rows: InaccessibleItemInfo[],
+): Promise<DocumentItemsRepairResponseData> {
+  if (!addon.data.alive) return null;
   if (activateSingletonDialog(DOCUMENT_ITEMS_DIALOG_NAME)) {
     throw Object.assign(
       new Error("Another document-items dialog is already open"),
@@ -68,21 +36,16 @@ export async function openDocumentItemsRepairDialog(
     );
   }
 
-  let resolveActions!: (actions: DocumentItemsRepairAction[] | null) => void;
-
-  const promise = new Promise<DocumentItemsRepairAction[] | null>((resolve) => {
-    resolveActions = resolve;
+  let resolveSelection!: (selected: string[] | null) => void;
+  const promise = new Promise<string[] | null>((resolve) => {
+    resolveSelection = resolve;
   });
-
   const io: DocumentItemsRepairIO = {
-    documentId,
-
-    contexts,
-
+    rows,
     deferred: {
-      promise,
-
-      resolve: (actions) => resolveActions(actions),
+      // Copy into the opener's realm while the dialog window is still alive.
+      resolve: (selected) =>
+        resolveSelection(selected === null ? null : Array.from(selected)),
     },
   };
 
@@ -104,25 +67,9 @@ export async function openDocumentItemsRepairDialog(
     io.deferred.resolve(null);
   });
 
-  try {
-    return await promise;
-  } catch (error) {
-    log.error("document-items dialog failed", error);
-
-    return null;
-  }
-}
-
-/** Scan contexts; resolved URIs are excluded so only decisions remain. */
-
-export async function buildDocumentItemsRows(
-  contexts: CitationContext[],
-): Promise<InaccessibleItemInfo[]> {
-  const resolved = collectIgnoredUris(collectContextDecisions(contexts));
-
-  const normalized = normalizeCitationContexts(contexts);
-
-  return scanInaccessibleItems(normalized, resolved);
+  const selected = await promise;
+  if (!addon.data.alive) return null;
+  return applyDocumentItemsRepair(rows, selected);
 }
 
 export function readDocumentItemsIO(): DocumentItemsRepairIO | null {

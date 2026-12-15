@@ -11,8 +11,6 @@ import type {
   CitationResponseData,
   ConvertRequestData,
   DocumentItemInfo,
-  DocumentItemsImportRequestData,
-  DocumentItemsImportResponseData,
   DocumentItemsRepairRequestData,
   DocumentItemsRequestData,
   DocumentItemsResponseData,
@@ -52,9 +50,7 @@ import { getStyleFaultCode } from "../sandbox/faults";
 
 import {
   buildRefreshWarnings,
-  importInaccessibleItems,
   scanInaccessibleItems,
-  selectRepairableItems,
 } from "../inaccessibleItems";
 
 import { convertCitationFields } from "../converter";
@@ -79,7 +75,10 @@ import {
 
 import { updateCitationColumnFromRefresh } from "../citedItemsSearch";
 
-import { openDocumentItemsRepairDialog } from "../../dialogs/documentItemsDialog";
+import {
+  findOpenDocumentItemsDialog,
+  openDocumentItemsRepairDialog,
+} from "../../dialogs/documentItemsDialog";
 
 import {
   attachContextDecisions,
@@ -954,7 +953,7 @@ function handleRefreshRequest(
 
         // non-fatal warnings; their cached cite data keeps rendering and the
 
-        // front-end offers repair/import from its own non-blocking UI.
+        // client can request the Zotero repair dialog separately.
 
         try {
           warnings = buildRefreshWarnings(
@@ -1414,11 +1413,12 @@ export function registerEndpoints(): void {
     }
 
     try {
-      const actions =
-        (await openDocumentItemsRepairDialog(request.documentId, contexts)) ??
-        [];
-
-      return json(200, responseOk<"document-items/repair">({ actions }));
+      const rows = await scanInaccessibleItems(
+        contexts,
+        collectIgnoredUris(collectContextDecisions(request.contexts)),
+      );
+      const result = await openDocumentItemsRepairDialog(rows);
+      return json(200, responseOk<"document-items/repair">(result));
     } catch (error) {
       const code = (error as { code?: string })?.code;
 
@@ -1442,94 +1442,7 @@ export function registerEndpoints(): void {
         responseError<"document-items/repair">(
           "internal_error",
 
-          "Failed to open the document-items dialog",
-        ),
-      );
-    }
-  });
-
-  registerJsonEndpoint("document-items/import", async ({ data }) => {
-    if (!data?.documentId || !Array.isArray(data.contexts)) {
-      return json(
-        400,
-
-        responseError<"document-items/import">(
-          "invalid_params",
-
-          "Document items import request must include documentId and contexts",
-        ),
-      );
-    }
-
-    const request = data as DocumentItemsImportRequestData;
-
-    let contexts: CitationContext[];
-
-    try {
-      contexts = normalizeCitationContexts(request.contexts);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-
-      log.warn("document-items/import: invalid contexts", error);
-
-      return json(
-        400,
-
-        responseError<"document-items/import">("invalid_params", message),
-      );
-    }
-
-    try {
-      const contextDecisions = collectContextDecisions(
-        request.contexts as RefreshContextData[],
-      );
-
-      const inaccessible = await scanInaccessibleItems(
-        contexts,
-
-        collectIgnoredUris(contextDecisions),
-      );
-
-      const importable = selectRepairableItems(inaccessible, request.uris);
-
-      const result = await importInaccessibleItems(importable);
-
-      const rows: DocumentItemsImportResponseData["imported"] = Array.from(
-        result.imported,
-
-        ([oldUri, item]) => ({
-          oldUri,
-
-          newUri: Zotero.URI.getItemURI(item),
-
-          itemId: item.id,
-
-          key: item.key,
-          restored: result.restored.has(oldUri),
-
-          libraryID: item.libraryID,
-        }),
-      );
-
-      return json(
-        200,
-
-        responseOk<"document-items/import">({
-          imported: rows,
-
-          failed: result.failed,
-        }),
-      );
-    } catch (error) {
-      log.error("document-items/import failed", error);
-
-      return json(
-        500,
-
-        responseError<"document-items/import">(
-          "internal_error",
-
-          "Failed to import document items",
+          "Failed to repair document items",
         ),
       );
     }
@@ -1646,6 +1559,12 @@ function unregisterEndpoints(): void {
 /** Close dialog windows owned by the plugin so they don't outlive it. */
 
 function closeOpenDialogs(): void {
+  try {
+    findOpenDocumentItemsDialog()?.close();
+  } catch (e) {
+    log.warn("closing the document-items dialog failed", e);
+  }
+
   for (const win of openWindowsByDocument.values()) {
     try {
       if (isWindowAlive(win)) {

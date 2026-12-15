@@ -1,5 +1,4 @@
 import { assert } from "chai";
-import type { Cite } from "@banyan/core/types/style";
 import {
   attachContextDecisions,
   collectContextDecisions,
@@ -9,21 +8,7 @@ import {
 import {
   isRestorableItem,
   scanInaccessibleItems,
-  selectRepairableItems,
-  type InaccessibleItemInfo,
 } from "../src/modules/inaccessibleItems";
-
-function info(
-  reason: InaccessibleItemInfo["reason"],
-  uri: string,
-): InaccessibleItemInfo {
-  return {
-    cite: { item: { id: "1" }, params: {} } as unknown as Cite,
-    contextId: "ctx-1",
-    reason,
-    uri,
-  };
-}
 
 describe("refresh decisions", function () {
   it("collects per-context decisions from the raw request", function () {
@@ -137,38 +122,6 @@ describe("refresh decisions", function () {
       stubItem(false);
       assert.isFalse(isRestorableItem(1));
       assert.isFalse(isRestorableItem(undefined));
-    });
-  });
-
-  describe("document-items import selection", function () {
-    it("treats undefined as all repairable items", function () {
-      const selected = selectRepairableItems([
-        info("cross-library", "uri-a"),
-        info("deleted", "uri-b"),
-        { ...info("deleted", "uri-c"), canRestore: true },
-      ]);
-      assert.deepEqual(
-        selected.map((item) => item.uri),
-        ["uri-a", "uri-b", "uri-c"],
-      );
-    });
-
-    it("treats an explicit empty list as none", function () {
-      assert.deepEqual(
-        selectRepairableItems([info("cross-library", "uri-a")], []),
-        [],
-      );
-    });
-
-    it("filters by the requested URIs", function () {
-      const selected = selectRepairableItems(
-        [info("cross-library", "uri-a"), info("cross-library", "uri-b")],
-        ["uri-b"],
-      );
-      assert.deepEqual(
-        selected.map((item) => item.uri),
-        ["uri-b"],
-      );
     });
   });
 });

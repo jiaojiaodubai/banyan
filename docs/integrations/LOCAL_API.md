@@ -108,6 +108,11 @@ async function addOrEditCitation(base: string) {
 - `/banyan/convert`：将 Word 域代码转换为 Banyan 引用格式。请求体：`{ documentId, citationType, fields }`。`citationType` 为 `"intext-citation"` 或 `"note-citation"`，`fields` 为 `{ fieldId, fieldCode }[]`。
 - `/banyan/progress`：控制进度条窗口。请求体：`{ action: "open" | "close", reason?: string }`。
 
+- `/banyan/document-items` 接收 `{ documentId, contexts }`，只读检查文档中不可访问的条目，按 URI 去重。
+- `/banyan/document-items/repair` 接收相同参数，在 Zotero 中打开修复窗口。取消或关闭返回 `data: null`，应用后返回 `{ imported, failed, documentOnly }`。前端按 `imported` 中的 `oldUri` 与 `newUri` 重新链接引用，记录 `documentOnly` 中保留在文档的 URI，并逐条报告 `failed`，不把失败项标为已处理。
+
+刷新只返回警告并继续使用文档缓存，不等待修复。请从单独的用户操作发起修复，给用户留出选择时间。Zotero 仅对窗口中明确选择「加入我的文库」并应用的条目执行新建或恢复。网站配对和客户端参数均不能替代本次选择。窗口已打开时返回 409，修复请求超时后先重新检查文档，切勿自动重放。
+
 ## 错误语义与处理建议
 
 - `ok: false, code: "cancelled"`：用户主动取消，业务可选择静默处理。
