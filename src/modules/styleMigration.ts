@@ -3,9 +3,11 @@ import { useL10n } from "../utils/locale";
 import { createLogger } from "../utils/logger";
 import { getTopWindow } from "../utils/window";
 
-// Keep this detection and prompt until the 1.0 release. At the next breaking
-// style API change, update the mappings and tutorial link. Only cover names
+// Keep this detection and prompt until the 1.0 release. Only cover names
 // shipped in stable releases (v0.1.0–v0.5.0: UI and the style object fallback).
+// TODO: Update the migration mappings and the branch tutorial link.
+// When: The next breaking style API change lands.
+// Why: Draft names can still change and have no released users to migrate.
 const STYLE_TUTORIAL =
   "https://github.com/jiaojiaodubai/banyan/blob/0.6.0-beta/docs/Style%20Develop%20Tutorial.MD";
 const MAX_DISPLAYED_FILES = 5;

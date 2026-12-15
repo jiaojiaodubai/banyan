@@ -503,10 +503,9 @@ export async function importInaccessibleItems(
             newItem.setCreator(
               i,
 
-              // TODO: Remove this assertion after zotero-types syncs newer
-
-              // Zotero creator types such as "originalCreator".
-
+              // TODO: Narrow the cached creator and remove this assertion.
+              // When: zotero-types accepts "originalCreator" in setCreator.
+              // Why: 4.1.3 omits this role supported by Zotero and Banyan.
               creator as unknown as Parameters<Zotero.Item["setCreator"]>[1],
             );
           } catch (e) {

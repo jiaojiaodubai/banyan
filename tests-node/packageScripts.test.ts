@@ -49,6 +49,8 @@ describe("S0 bootstrap package scripts", function () {
     assert.include(pkg.scripts["lint:check"], "pnpm check:pr-template");
     assert.include(pkg.scripts["lint:check"], "pnpm check:generated");
     assert.include(pkg.scripts["lint:check"], "pnpm check:privacy");
+    assert.equal(pkg.scripts["check:todos"], "node scripts/checkTodos.mjs");
+    assert.include(pkg.scripts["lint:check"].split(" && "), "pnpm check:todos");
   });
 
   it("ships every S0 file the scripts and tests reference", function () {
