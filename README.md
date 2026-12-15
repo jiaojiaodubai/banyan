@@ -65,6 +65,10 @@
 | [Banyan for Word](https://github.com/jiaojiaodubai/Banyan-for-Word-VBA) | Microsoft Word 2016+ | Windows、macOS        | 插入/编辑引注、插入分隔符、插入/编辑书目、刷新、转换 Zotero 域、定稿、设置                         |
 | [Banyan for WPS](https://github.com/jiaojiaodubai/Banyan-for-WPS)       | WPS 文字 2019+       | Windows、macOS、Linux | 插入/编辑引注、插入分隔符、插入/编辑书目、打开引注窗格、刷新、转换 Zotero 域、定稿、设置、暗色主题 |
 
+首次安装须手动操作。榕树启动时会自动更新、修复已安装的官方前端，**覆盖本地修改**，包括同版本的修改。Word 以 `Banyan.dotm` 为官方模板名，WPS 以 `Banyan` 为加载项名，安装目录为 `Banyan_<版本号>`。
+
+开发第三方前端时，请为 Word 模板另取文件名，为 WPS 加载项在 `manifest.xml` 中指定独立的 `<Name>`，并使用对应的注册名和目录名。请求时请使用自己的 [`X-Banyan-Client`](docs/integrations/LOCAL_API.md) 标识。自定义标识不会授予访问权限。受保护接口仅接受白名单中的无 `Origin` 原生客户端，浏览器前端需完成来源授权。
+
 各前端与插件**绑定发布**，因此请在 **Zotero 设置 → 榕树 → 加载项** 中一键安装或卸载：
 
 - **安装/卸载前请先退出宿主程序**（Word 或 WPS），完成后重新启动它即可生效。

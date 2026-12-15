@@ -74,6 +74,18 @@ later:
 | [Banyan for Word](https://github.com/jiaojiaodubai/Banyan-for-Word-VBA) | Microsoft Word 2016+ | Windows, macOS        | Insert/Edit Citation, Insert Break, Insert/Edit Bibliography, Refresh, Convert Zotero Fields, Finalize, Preferences                                 |
 | [Banyan for WPS](https://github.com/jiaojiaodubai/Banyan-for-WPS)       | WPS Writer 2019+     | Windows, macOS, Linux | Insert/Edit Citation, Insert Break, Insert/Edit Bibliography, Open Citation Pane, Refresh, Convert Zotero Fields, Finalize, Preferences, Dark Theme |
 
+Install each front end manually the first time. At startup, Banyan updates
+and repairs installed official copies, **overwriting local edits** even
+within the same version. The official Word template is `Banyan.dotm`. The
+official WPS add-in is named `Banyan` and uses the `Banyan_<version>` directory.
+
+Third-party front ends should use their own Word template filename or a
+distinct WPS `<Name>` in `manifest.xml` with matching registration and
+directory names. Send your own [`X-Banyan-Client`](docs/integrations/LOCAL_API.md)
+identifier with requests. A custom identifier grants no access on its own.
+Protected endpoints accept requests without an `Origin` only from allowlisted
+native clients. Browser integrations need approval for their origin.
+
 Front ends are **released in lockstep** with the plugin, so install or uninstall
 them from **Zotero settings → Banyan → Add-ins**:
 

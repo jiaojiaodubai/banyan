@@ -1,21 +1,16 @@
-import wpsAddinManifest from "../../addon/content/integration/WPS/addin-manifest.json";
 import { createLogger } from "../utils/logger";
+import { useL10n } from "../utils/locale";
+import {
+  loadIntegrationManifest,
+  type IntegrationManifest,
+  isWpsVersion,
+  fileMatches,
+  treeMatches,
+  replaceIntegration,
+} from "./integrationFiles";
 
 const log = createLogger("integration");
-
-type WPSAddinAsset = {
-  relativePath: string;
-  content: string;
-};
-
-type WPSAddinManifest = {
-  name: string;
-  version: string;
-  type: string;
-  resourceRoot: string;
-  files: string[];
-};
-
+const t = useL10n(["preferences.ftl"]);
 export type WPSAddinInstallResult =
   | {
       success: true;
@@ -57,32 +52,13 @@ export type WordTemplateUninstallResult =
       message: string;
     };
 
-let cachedWPSAddinAssets: readonly WPSAddinAsset[] | null = null;
-let cachedWPSAddinManifest: WPSAddinManifest | null = null;
-
-function logWpsAddin(stage: string, details?: Record<string, unknown>): void {
-  void stage;
-  void details;
-}
-
-function logWpsAddinError(
-  stage: string,
-  error: unknown,
-  details?: Record<string, unknown>,
-): void {
-  void stage;
-  void details;
-  log.error("WPS add-on operation failed", error);
-}
-
 // ── Word .dotm template helpers ──────────────────────────────
 // Word auto-loads every global template placed in its STARTUP folder, so the
 // VBA `Banyan.dotm` add-in can be distributed with the same file-copy model as
 // the WPS add-in: bundle the binary in addon/content and copy it into the
 // user's Word startup folder on install (no registry catalog, SMB share, or
 // elevated PowerShell needed).
-const WORD_TEMPLATE_RESOURCE_PATH = "integration/Word/Banyan.dotm";
-export const WORD_TEMPLATE_FILE_NAME = "Banyan.dotm";
+const WORD_TEMPLATE_FILE_NAME = "Banyan.dotm";
 // Default per-user startup folder. Word honors a `STARTUP-PATH` value under
 // `HKCU\Software\Microsoft\Office\<version>\Word\Options` as an override.
 const WORD_STARTUP_SUB_PATH = ["Microsoft", "Word", "STARTUP"] as const;
@@ -98,28 +74,6 @@ const WORD_MAC_STARTUP_PATH_SEGMENTS = [
 // Office versions to probe for a `STARTUP-PATH` override; 16.0 covers
 // Click-to-Run Microsoft 365 and recent Office 2016+ installations.
 const WORD_OFFICE_VERSION_FALLBACKS = ["16.0"] as const;
-
-function logWordTemplate(
-  stage: string,
-  details?: Record<string, unknown>,
-): void {
-  void stage;
-  void details;
-}
-
-function logWordTemplateError(
-  stage: string,
-  error: unknown,
-  details?: Record<string, unknown>,
-): void {
-  void stage;
-  void details;
-  log.error("Word template operation failed", error);
-}
-
-function getWordTemplateAssetURL(): string {
-  return `chrome://${addon.data.config.addonRef}/content/${WORD_TEMPLATE_RESOURCE_PATH}`;
-}
 
 /**
  * Read the `STARTUP-PATH` override under the first installed Office version's
@@ -187,30 +141,6 @@ export async function getWordStartupDir(): Promise<string> {
   }
 }
 
-async function installWordTemplateToDir(targetDir: string): Promise<string> {
-  await IOUtils.makeDirectory(targetDir, {
-    createAncestors: true,
-    ignoreExisting: true,
-  });
-
-  const targetPath = PathUtils.join(targetDir, WORD_TEMPLATE_FILE_NAME);
-  // `Zotero.File.download()` streams bundled chrome:// content to disk through
-  // an nsIChannel/pipe, preserving the binary .dotm byte-for-byte.
-  await Zotero.File.download(getWordTemplateAssetURL(), targetPath);
-  return targetPath;
-}
-
-async function removeWordTemplateFromDir(
-  targetDir: string,
-): Promise<string | null> {
-  const targetPath = PathUtils.join(targetDir, WORD_TEMPLATE_FILE_NAME);
-  if (!(await IOUtils.exists(targetPath))) {
-    return null;
-  }
-  await IOUtils.remove(targetPath, { ignoreAbsent: true });
-  return targetPath;
-}
-
 async function findOfficeVersions(): Promise<string[]> {
   const localAppData = Services.env.get("LOCALAPPDATA");
   if (!localAppData) return [...WORD_OFFICE_VERSION_FALLBACKS];
@@ -243,113 +173,6 @@ function createWindowsRegKey(): nsIWindowsRegKey {
   return Cc["@mozilla.org/windows-registry-key;1"].createInstance(
     Ci.nsIWindowsRegKey,
   );
-}
-
-// ── WPS Add-in helpers ───────────────────────────────────────
-
-function parseWPSAddinManifest(raw: unknown): WPSAddinManifest {
-  if (!raw || typeof raw !== "object") {
-    throw new Error("Invalid WPS add-in manifest: expected object.");
-  }
-
-  const data = raw as Record<string, unknown>;
-  const name = String(data.name ?? "").trim();
-  const version = String(data.version ?? "").trim();
-  const type = String(data.type ?? "wps").trim();
-  const resourceRoot = String(data.resourceRoot ?? "").trim();
-  const filesRaw = data.files;
-
-  if (!Array.isArray(filesRaw)) {
-    throw new Error("Invalid WPS add-in manifest: files must be an array.");
-  }
-
-  if (
-    filesRaw.some(
-      (entry) =>
-        typeof entry !== "string" ||
-        !entry ||
-        entry.startsWith("/") ||
-        entry.includes(".."),
-    )
-  ) {
-    throw new Error(
-      "Invalid WPS add-in manifest: files contains invalid path.",
-    );
-  }
-
-  const files = filesRaw as string[];
-  if (!name || !version || !resourceRoot || !files.length) {
-    throw new Error(
-      "Invalid WPS add-in manifest: missing required fields or files is empty.",
-    );
-  }
-
-  return {
-    name,
-    version,
-    type: type || "wps",
-    resourceRoot,
-    files,
-  };
-}
-
-function getWPSAddinManifest(): WPSAddinManifest {
-  if (cachedWPSAddinManifest) {
-    return cachedWPSAddinManifest;
-  }
-
-  const manifest = parseWPSAddinManifest(wpsAddinManifest as unknown);
-  cachedWPSAddinManifest = manifest;
-  return manifest;
-}
-
-function getWPSAddinDirectoryName(addin: WPSAddinManifest): string {
-  return `${addin.name}_${addin.version}`;
-}
-
-function getWPSAddinDirectoryPrefix(addin: WPSAddinManifest): string {
-  return `${addin.name}_`;
-}
-
-function getWPSAddinAssetURL(
-  addin: WPSAddinManifest,
-  relativePath: string,
-): string {
-  return `chrome://${addon.data.config.addonRef}/content/${addin.resourceRoot}/${relativePath}`;
-}
-
-async function getWPSAddinAssets(
-  addin: WPSAddinManifest,
-): Promise<readonly WPSAddinAsset[]> {
-  if (cachedWPSAddinAssets) {
-    return cachedWPSAddinAssets;
-  }
-
-  const contents = await Promise.all(
-    addin.files.map((relativePath) =>
-      Zotero.File.getContentsFromURLAsync(
-        getWPSAddinAssetURL(addin, relativePath),
-      ),
-    ),
-  );
-
-  const emptyIndex = contents.findIndex((content) => !content);
-  if (emptyIndex >= 0) {
-    logWpsAddinError("asset.read.empty", new Error("Empty bundled asset"), {
-      relativePath: addin.files[emptyIndex],
-      assetIndex: emptyIndex,
-      totalFiles: addin.files.length,
-    });
-    throw new Error(
-      `Failed to load bundled WPS asset: ${addin.files[emptyIndex]} (empty content).`,
-    );
-  }
-
-  cachedWPSAddinAssets = addin.files.map((relativePath, index) => ({
-    relativePath,
-    content: contents[index],
-  }));
-  return cachedWPSAddinAssets;
 }
 
 function getHomeDir(): string {
@@ -416,142 +239,6 @@ export function getWPSJsaddonsDir(): string {
   return resolved;
 }
 
-export async function getInstalledWPSAddinPaths(
-  jsaddonsDir: string,
-  addin: WPSAddinManifest,
-): Promise<string[]> {
-  if (!(await IOUtils.exists(jsaddonsDir))) {
-    return [];
-  }
-
-  const prefix = getWPSAddinDirectoryPrefix(addin);
-  return (await IOUtils.getChildren(jsaddonsDir)).filter((path) =>
-    PathUtils.filename(path).startsWith(prefix),
-  );
-}
-
-/**
- * Absolute directories of every installed Banyan WPS add-in, regardless of
- * version. Used by the startup sync to decide whether a WPS front-end is
- * present and whether it matches the bundled one.
- */
-export async function getInstalledWPSAddinDirectories(): Promise<string[]> {
-  return getInstalledWPSAddinPaths(getWPSJsaddonsDir(), getWPSAddinManifest());
-}
-
-async function removeInstalledWPSAddinPaths(
-  paths: readonly string[],
-): Promise<void> {
-  await Promise.all(
-    paths.map((path) =>
-      IOUtils.remove(path, {
-        recursive: true,
-        ignoreAbsent: true,
-      }),
-    ),
-  );
-}
-
-async function ensurePublishXML(publishXmlPath: string): Promise<void> {
-  if (await IOUtils.exists(publishXmlPath)) {
-    return;
-  }
-
-  await IOUtils.writeUTF8(
-    publishXmlPath,
-    '<?xml version="1.0" encoding="UTF-8"?>\n<jsplugins></jsplugins>\n',
-  );
-}
-
-function removeExistingJsPluginNodes(root: Element, addinName: string): void {
-  const existingNodes = Array.from(
-    root.querySelectorAll("jsplugin"),
-  ) as Element[];
-  const matchingNodes = existingNodes.filter(
-    (node) => node.getAttribute("name") === addinName,
-  );
-  for (const node of matchingNodes) {
-    root.removeChild(node);
-  }
-}
-
-async function registerWPSAddin(
-  publishXmlPath: string,
-  addin: WPSAddinManifest,
-): Promise<void> {
-  await ensurePublishXML(publishXmlPath);
-
-  const xmlString = await IOUtils.readUTF8(publishXmlPath);
-  const doc = new DOMParser().parseFromString(xmlString, "text/xml");
-  const root = doc.documentElement;
-
-  if (!root || root.nodeName !== "jsplugins") {
-    throw new Error("Invalid publish.xml: root element must be <jsplugins>.");
-  }
-
-  removeExistingJsPluginNodes(root, addin.name);
-
-  const newNode = doc.createElement("jsplugin");
-  newNode.setAttribute("url", getWPSAddinDirectoryName(addin));
-  newNode.setAttribute("type", addin.type);
-  newNode.setAttribute("enable", "enable_dev");
-  newNode.setAttribute("install", "null");
-  newNode.setAttribute("version", addin.version);
-  newNode.setAttribute("name", addin.name);
-
-  root.appendChild(doc.createTextNode("\n  "));
-  root.appendChild(newNode);
-  root.appendChild(doc.createTextNode("\n"));
-
-  const xml = new XMLSerializer().serializeToString(doc);
-  await IOUtils.writeUTF8(publishXmlPath, xml);
-}
-
-async function unregisterWPSAddin(
-  publishXmlPath: string,
-  addinName: string,
-): Promise<void> {
-  if (!(await IOUtils.exists(publishXmlPath))) {
-    return;
-  }
-
-  const xmlString = await IOUtils.readUTF8(publishXmlPath);
-  const doc = new DOMParser().parseFromString(xmlString, "text/xml");
-  const root = doc.documentElement;
-
-  if (!root || root.nodeName !== "jsplugins") {
-    return;
-  }
-
-  removeExistingJsPluginNodes(root, addinName);
-
-  const xml = new XMLSerializer().serializeToString(doc);
-  await IOUtils.writeUTF8(publishXmlPath, xml);
-}
-
-async function writeWPSAddinFile(
-  targetDir: string,
-  asset: WPSAddinAsset,
-): Promise<void> {
-  const segments = asset.relativePath.split("/");
-  const fileName = segments.pop();
-  if (!fileName) {
-    throw new Error(`Invalid WPS add-in asset path: ${asset.relativePath}`);
-  }
-
-  let parentDir = targetDir;
-  if (segments.length) {
-    parentDir = PathUtils.join(targetDir, ...segments);
-    await IOUtils.makeDirectory(parentDir, {
-      createAncestors: true,
-      ignoreExisting: true,
-    });
-  }
-
-  const destinationPath = PathUtils.join(parentDir, fileName);
-  await IOUtils.writeUTF8(destinationPath, asset.content);
-}
-
 function formatInstallError(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -559,173 +246,307 @@ function formatInstallError(error: unknown): string {
   return String(error);
 }
 
+type Action = "sync" | "install" | "uninstall";
+export type SyncOutcome =
+  "skipped-absent" | "current" | "updated" | "failed" | "protected";
+type Outcome = { status: SyncOutcome; path: string };
+
+export class UnmanagedIntegration extends Error {
+  constructor(path: string) {
+    super(t("prefs-addon-protected", { args: { path } }));
+  }
+}
+
+async function bundle(): Promise<IntegrationManifest> {
+  const manifest = await loadIntegrationManifest();
+  if (!manifest) throw new Error("Integration manifest unavailable");
+  return manifest;
+}
+
+async function checkPath(path: string, type: "regular" | "directory") {
+  if (
+    Zotero.File.pathToFile(path).isSymlink() ||
+    (await IOUtils.stat(path)).type !== type
+  )
+    throw new UnmanagedIntegration(path);
+}
+
+function download(relative: string, target: string): Promise<void> {
+  return Zotero.File.download(
+    `chrome://${addon.data.config.addonRef}/content/integration/${relative}`,
+    target,
+  );
+}
+
+export async function manageWord(
+  action: Action,
+  manifest: IntegrationManifest,
+): Promise<Outcome> {
+  if (action === "sync" && !["WINNT", "Darwin"].includes(Services.appinfo.OS)) {
+    return { status: "skipped-absent", path: "" };
+  }
+  const parent = await getWordStartupDir();
+  const path = PathUtils.join(parent, WORD_TEMPLATE_FILE_NAME);
+  const exists = await IOUtils.exists(path);
+  if (!exists && action !== "install")
+    return { status: "skipped-absent", path };
+
+  const current = manifest.word;
+  if (exists) {
+    await checkPath(path, "regular");
+    if (action !== "uninstall" && (await fileMatches(path, current)))
+      return { status: "current", path };
+  } else {
+    await IOUtils.makeDirectory(parent, {
+      createAncestors: true,
+      ignoreExisting: true,
+    });
+  }
+  await replaceIntegration({
+    parent,
+    previous: exists ? [path] : [],
+    checkPrevious: (backup) => checkPath(backup, "regular"),
+    next:
+      action === "uninstall"
+        ? undefined
+        : {
+            target: path,
+            stage: (staged) => download(current.path, staged),
+            matches: (staged) => fileMatches(staged, current),
+          },
+  });
+  return { status: "updated", path };
+}
+
+type WpsBundle = IntegrationManifest["wps"];
+
+function directoryName(bundle: WpsBundle): string {
+  return bundle.name + "_" + bundle.version;
+}
+
+/** Address a registration by exact name, type, version and local URL. Never
+ * delete an unrelated directory or rewrite an ambiguous registration. */
+export function readWpsRegistration(xml: string | null, file: string) {
+  const doc = new DOMParser().parseFromString(
+    xml ?? '<?xml version="1.0" encoding="UTF-8"?>\n<jsplugins/>',
+    "text/xml",
+  );
+  const root = doc.documentElement;
+  if (root?.nodeName !== "jsplugins")
+    throw new Error("Invalid WPS publish.xml");
+  const nodes: Element[] = [];
+  const otherUrls = new Set<string | null>();
+  for (const node of root.querySelectorAll("jsplugin")) {
+    if (
+      node.getAttribute("name") === "Banyan" &&
+      node.getAttribute("type") === "wps"
+    )
+      nodes.push(node);
+    else otherUrls.add(node.getAttribute("url"));
+  }
+  const existing = nodes[0];
+  const version = existing?.getAttribute("version") ?? "";
+  const url = existing?.getAttribute("url");
+  if (
+    existing &&
+    (nodes.length !== 1 ||
+      existing.parentNode !== root ||
+      !isWpsVersion(version) ||
+      url !== "Banyan_" + version ||
+      otherUrls.has(url))
+  )
+    throw new UnmanagedIntegration(file);
+
+  return {
+    url,
+    otherUrls,
+    render(next: WpsBundle | null) {
+      if (!next) existing?.remove();
+      else {
+        const node = existing ?? doc.createElement("jsplugin");
+        if (!existing) {
+          node.setAttribute("type", "wps");
+          node.setAttribute("enable", "enable_dev");
+          node.setAttribute("install", "null");
+          node.setAttribute("name", next.name);
+          root.appendChild(node);
+        }
+        node.setAttribute("url", directoryName(next));
+        node.setAttribute("version", next.version);
+      }
+      return new XMLSerializer().serializeToString(doc);
+    },
+  };
+}
+
+async function stageWps(path: string, bundle: WpsBundle): Promise<void> {
+  await IOUtils.makeDirectory(path);
+  for (const file of Object.keys(bundle.files)) {
+    const segments = file.split("/");
+    const filename = segments.pop()!;
+    const parent = segments.length ? PathUtils.join(path, ...segments) : path;
+    if (parent !== path)
+      await IOUtils.makeDirectory(parent, {
+        createAncestors: true,
+        ignoreExisting: true,
+      });
+    await download(bundle.dir + "/" + file, PathUtils.join(parent, filename));
+  }
+}
+
+async function readRegistration(path: string): Promise<string | null> {
+  if (!(await IOUtils.exists(path))) return null;
+  await checkPath(path, "regular");
+  return IOUtils.readUTF8(path);
+}
+
+// A damaged or missing manifest is repairable. An explicit different Name
+// identifies another add-in, even if its directory resembles ours.
+async function checkWpsDirectory(path: string) {
+  await checkPath(path, "directory");
+  const file = PathUtils.join(path, "manifest.xml");
+  if (!(await IOUtils.exists(file))) return;
+  await checkPath(file, "regular");
+  const xml = new TextDecoder().decode(await IOUtils.read(file));
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  const name = doc.querySelector("JsPlugin > Name")?.textContent?.trim();
+  if (name && name !== "Banyan") throw new UnmanagedIntegration(path);
+}
+
+// Recover a legacy installation without publish.xml. Only a single official
+// version directory is unambiguous. A prefix alone never establishes ownership.
+async function findLegacyWps(parent: string, otherUrls: Set<string | null>) {
+  if (!(await IOUtils.exists(parent))) return null;
+  let found: string | null = null;
+  for (const path of await IOUtils.getChildren(parent)) {
+    const name = PathUtils.filename(path);
+    if (
+      !name.startsWith("Banyan_") ||
+      !isWpsVersion(name.slice("Banyan_".length)) ||
+      otherUrls.has(name)
+    )
+      continue;
+    if (found) throw new UnmanagedIntegration(parent);
+    found = path;
+  }
+  return found;
+}
+
+export async function manageWps(
+  action: Action,
+  manifest: IntegrationManifest,
+): Promise<Outcome> {
+  const current = manifest.wps;
+  const parent = getWPSJsaddonsDir();
+  const file = PathUtils.join(parent, "publish.xml");
+  const xml = await readRegistration(file);
+  const registration = readWpsRegistration(xml, file);
+  const target = PathUtils.join(parent, directoryName(current));
+  const path = registration.url
+    ? PathUtils.join(parent, registration.url)
+    : await findLegacyWps(parent, registration.otherUrls);
+  if (!path && action !== "install")
+    return { status: "skipped-absent", path: target };
+  const removing = action === "uninstall";
+  if (!removing && registration.otherUrls.has(directoryName(current)))
+    throw new UnmanagedIntegration(file);
+  const previous: string[] = [];
+  if (path && (await IOUtils.exists(path))) {
+    await checkWpsDirectory(path);
+    previous.push(path);
+  }
+  if (!removing && path !== target && (await IOUtils.exists(target))) {
+    await checkWpsDirectory(target);
+    previous.push(target);
+  }
+  const matches =
+    !removing &&
+    previous.includes(target) &&
+    (await treeMatches(target, current));
+  if (matches && registration.url === directoryName(current))
+    return { status: "current", path: target };
+
+  if (!path)
+    await IOUtils.makeDirectory(parent, {
+      createAncestors: true,
+      ignoreExisting: true,
+    });
+  const updateRegistration = removing
+    ? !!registration.url
+    : registration.url !== directoryName(current);
+  await replaceIntegration({
+    parent,
+    previous: previous.filter((entry) => !matches || entry !== target),
+    checkPrevious: checkWpsDirectory,
+    next:
+      removing || matches
+        ? undefined
+        : {
+            target,
+            stage: (staged) => stageWps(staged, current),
+            matches: (staged) => treeMatches(staged, current),
+          },
+    register: async (temporaryFile) => {
+      if ((await readRegistration(file)) !== xml)
+        throw new UnmanagedIntegration(file);
+      if (updateRegistration)
+        await IOUtils.writeUTF8(
+          file,
+          registration.render(removing ? null : current),
+          { tmpPath: temporaryFile },
+        );
+    },
+  });
+  return {
+    status: "updated",
+    path: removing && path ? path : target,
+  };
+}
+
+function failure(error: unknown) {
+  log.error("Integration operation failed", error);
+  return { success: false as const, message: formatInstallError(error) };
+}
+
 export async function installWPSAddin(): Promise<WPSAddinInstallResult> {
   try {
-    const addin = getWPSAddinManifest();
-    const assets = await getWPSAddinAssets(addin);
-    const jsaddonsDir = getWPSJsaddonsDir();
-    const targetDir = PathUtils.join(
-      jsaddonsDir,
-      getWPSAddinDirectoryName(addin),
-    );
-    const publishXmlPath = PathUtils.join(jsaddonsDir, "publish.xml");
-
-    logWpsAddin("install.start", {
-      name: addin.name,
-      version: addin.version,
-      files: assets.length,
-      jsaddonsDir,
-      targetDir,
-      publishXmlPath,
-    });
-
-    await IOUtils.makeDirectory(jsaddonsDir, {
-      createAncestors: true,
-      ignoreExisting: true,
-    });
-
-    const existingInstallPaths = await getInstalledWPSAddinPaths(
-      jsaddonsDir,
-      addin,
-    );
-    if (existingInstallPaths.length) {
-      logWpsAddin("install.remove-existing-addins", {
-        existingInstallPaths,
-      });
-      await removeInstalledWPSAddinPaths(existingInstallPaths);
-    }
-
-    await IOUtils.makeDirectory(targetDir, {
-      createAncestors: true,
-      ignoreExisting: true,
-    });
-
-    await Promise.all(
-      assets.map((asset) => writeWPSAddinFile(targetDir, asset)),
-    );
-
-    await registerWPSAddin(publishXmlPath, addin);
-
-    logWpsAddin("install.complete", {
-      targetDir,
-      files: assets.length,
-      publishXmlPath,
-    });
-    return {
-      success: true,
-      targetDir,
-    };
+    const result = await manageWps("install", await bundle());
+    return { success: true, targetDir: result.path };
   } catch (error) {
-    logWpsAddinError("install.failed", error);
-    return {
-      success: false,
-      message: formatInstallError(error),
-    };
+    return failure(error);
   }
 }
-
 export async function uninstallWPSAddin(): Promise<WPSAddinUninstallResult> {
   try {
-    const addin = getWPSAddinManifest();
-    const jsaddonsDir = getWPSJsaddonsDir();
-    const publishXmlPath = PathUtils.join(jsaddonsDir, "publish.xml");
-
-    logWpsAddin("uninstall.start", {
-      name: addin.name,
-      version: addin.version,
-      jsaddonsDir,
-      publishXmlPath,
-    });
-
-    if (!(await IOUtils.exists(jsaddonsDir))) {
-      logWpsAddin("uninstall.skip.missing-jsaddons-dir", { jsaddonsDir });
-      return {
-        success: true,
-        removedDirs: [],
-      };
-    }
-
-    const removedDirs = await getInstalledWPSAddinPaths(jsaddonsDir, addin);
-    if (removedDirs.length) {
-      logWpsAddin("uninstall.remove-existing-addins", {
-        removedDirs,
-      });
-      await removeInstalledWPSAddinPaths(removedDirs);
-    }
-
-    await unregisterWPSAddin(publishXmlPath, addin.name);
-
-    logWpsAddin("uninstall.complete", {
-      removedDirs,
-      removedCount: removedDirs.length,
-    });
+    const result = await manageWps("uninstall", await bundle());
     return {
       success: true,
-      removedDirs,
+      removedDirs: result.status === "updated" ? [result.path] : [],
     };
   } catch (error) {
-    logWpsAddinError("uninstall.failed", error);
-    return {
-      success: false,
-      message: formatInstallError(error),
-    };
+    return failure(error);
   }
 }
-
-// ── Word template public API ─────────────────────────────────
-
 export async function installWordTemplate(): Promise<WordTemplateInstallResult> {
   try {
-    const targetDir = await getWordStartupDir();
-    logWordTemplate("install.start", {
-      os: Services.appinfo.OS,
-      targetDir,
-      templateUrl: getWordTemplateAssetURL(),
-    });
-
-    const targetPath = await installWordTemplateToDir(targetDir);
-
-    logWordTemplate("install.complete", {
-      targetDir,
-      targetPath,
-    });
+    const result = await manageWord("install", await bundle());
     return {
       success: true,
-      targetDir,
-      targetPath,
+      targetPath: result.path,
+      targetDir: PathUtils.parent(result.path)!,
     };
   } catch (error) {
-    logWordTemplateError("install.failed", error);
-    return {
-      success: false,
-      message: formatInstallError(error),
-    };
+    return failure(error);
   }
 }
-
 export async function uninstallWordTemplate(): Promise<WordTemplateUninstallResult> {
   try {
-    const targetDir = await getWordStartupDir();
-    logWordTemplate("uninstall.start", {
-      os: Services.appinfo.OS,
-      targetDir,
-    });
-
-    const removedPath = await removeWordTemplateFromDir(targetDir);
-
-    logWordTemplate("uninstall.complete", {
-      removedPath,
-      targetDir,
-    });
+    const result = await manageWord("uninstall", await bundle());
     return {
       success: true,
-      removedPath,
+      removedPath: result.status === "updated" ? result.path : null,
     };
   } catch (error) {
-    logWordTemplateError("uninstall.failed", error);
-    return {
-      success: false,
-      message: formatInstallError(error),
-    };
+    return failure(error);
   }
 }

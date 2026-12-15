@@ -245,6 +245,7 @@ export type FluentMessageId =
   | 'multilingual-retype-read-error'
   | 'multilingual-retype-stale'
   | 'multilingual-retype-title'
+  | 'prefs-addon-protected'
   | 'prefs-addon-title'
   | 'prefs-citation-dialog-initial-collection-mode'
   | 'prefs-citation-dialog-initial-collection-mode-follow-app-selection'
