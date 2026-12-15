@@ -2,8 +2,9 @@ import { assert } from "chai";
 import { loadTypeScriptModule } from "./helpers/moduleHarness";
 
 describe("main window listener cleanup", function () {
-  it("releases column listeners when the plugin shuts down with its windows open", function () {
-    let releases = 0;
+  it("releases column and preference listeners on shutdown with windows open", function () {
+    let columnReleases = 0;
+    let preferenceReleases = 0;
     const noop = () => {};
     const { exports: hooks } = loadTypeScriptModule<{
       default: { onShutdown(): void };
@@ -16,7 +17,9 @@ describe("main window listener cleanup", function () {
       require: {
         "./modules/debug": {},
         "./modules/styleIndex": {},
-        "./modules/preferences": {},
+        "./modules/preferences": {
+          releasePreferences: () => ++preferenceReleases,
+        },
         "./utils/ztoolkit": {},
         "./modules/styles": {},
         "./utils/locale": {},
@@ -26,7 +29,7 @@ describe("main window listener cleanup", function () {
         "./modules/multilingualItem": {},
         "./utils/startup": {},
         "./modules/extraValueColumn": {
-          unregisterAllExtraValueColumnMenus: () => ++releases,
+          unregisterAllExtraValueColumnMenus: () => ++columnReleases,
         },
         "./modules/citedItemsSearch": { cleanupCitationColumn: noop },
         "./modules/multilingualRetype": { unregisterRetypeObserver: noop },
@@ -40,6 +43,7 @@ describe("main window listener cleanup", function () {
       },
     });
     hooks.default.onShutdown();
-    assert.equal(releases, 1);
+    assert.equal(columnReleases, 1);
+    assert.equal(preferenceReleases, 1);
   });
 });

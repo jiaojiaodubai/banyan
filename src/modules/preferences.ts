@@ -1,5 +1,6 @@
 import { config } from "../../package.json";
 import { getPref, setPref } from "../utils/prefs";
+import { createConnectionsTable } from "./connectionsTable";
 import { useL10n } from "../utils/locale";
 import { formatStyleUpdatedDate } from "../utils/styleUpdated";
 import {
@@ -192,17 +193,23 @@ export function registerPrefs() {
   onStyleIndexChanged(updateItemMenuStyleOptions);
 }
 
+export function releasePreferences(): void {
+  addon.data.prefs?.connections?.dispose();
+  addon.data.prefs = undefined;
+}
+
 export async function onPrefsWindowLoad(_window: Window) {
   // The pane's DOM and the style table's React root are owned by the
   // preferences window. Drop the module reference when that window closes so
   // the whole pane (and the table's fiber tree) becomes collectable, and so a
   // late style-index change cannot act on a dead window.
   if (addon.data.prefs?.window !== _window) {
+    releasePreferences();
     _window.addEventListener(
       "unload",
       () => {
         if (addon.data.prefs?.window === _window) {
-          addon.data.prefs = undefined;
+          releasePreferences();
         }
       },
       { once: true },
@@ -236,18 +243,13 @@ export async function onPrefsWindowLoad(_window: Window) {
     if (prefPane) {
       prefPane.addEventListener("showing", () => {
         addon.data.prefs?.tableHelper?.treeInstance?.invalidate();
+        addon.data.prefs?.connections?.refresh();
       });
     }
-  } else {
-    // A helper reused across pane loads would be rendered into the previous
-    // pane's document, leaving the new pane's container empty. A helper is
-    // bound to the window it was constructed with, so a different window means
-    // the old one has to go.
-    if (addon.data.prefs.window !== _window) {
-      addon.data.prefs.tableHelper = null;
-    }
-    addon.data.prefs.window = _window;
   }
+  const prefs = addon.data.prefs;
+  if (prefs.connections) prefs.connections.refresh();
+  else prefs.connections = createConnectionsTable(_window);
   bindCitationDialogInitialCollectionMode();
   updateItemMenuStyleOptions();
   bindExtraValueColumnKey();
@@ -255,7 +257,6 @@ export async function onPrefsWindowLoad(_window: Window) {
   // Bound once per pane load with plain `onclick` assignments: a later table
   // rebuild must not stack another handler on the static buttons.
   bindStyleButtons();
-  bindPrefEvents();
   bindIntegrationButtons();
 }
 
@@ -396,10 +397,6 @@ async function updatePrefsUI(): Promise<void> {
 
   // The style list drives both the table and the item-menu source options.
   updateItemMenuStyleOptions();
-}
-
-function bindPrefEvents() {
-  // Port configuration is managed by Zotero, not by the plugin.
 }
 
 function bindStyleButtons() {

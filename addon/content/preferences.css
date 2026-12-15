@@ -14,6 +14,37 @@
   gap: 8px;
 }
 
+#__addonRef__-external-connections > .virtualized-table-container {
+  height: 14em;
+  max-height: 14em;
+}
+
+#__addonRef__-connections-table .row {
+  border: 1px solid transparent;
+  color: var(--fill-primary);
+}
+
+#__addonRef__-connections-table .row.even {
+  background-color: var(--material-background);
+}
+
+#__addonRef__-connections-table .row.odd {
+  background-color: var(--material-stripe);
+}
+
+#__addonRef__-connections-table:focus .row.selected {
+  border: var(--default-focusring-width) dotted var(--color-accent);
+}
+
+#__addonRef__-connections-table .row.selected .icon-action .icon {
+  fill: var(--fill-secondary) !important;
+}
+
+#__addonRef__-connections-table .icon-action[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
 #__addonRef__-wps-addon-actions {
   display: flex;
   justify-content: start;

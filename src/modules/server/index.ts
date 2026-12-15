@@ -1,3 +1,15 @@
+import {
+  addTrustedOrigin,
+  findTrustedOrigin,
+  isPairableOrigin,
+  touchTrustedOrigin,
+} from "./trustedOrigins";
+import {
+  builtInClients,
+  isThirdPartyClient,
+  isTrustedNativeClient,
+  setNativeClientAccess,
+} from "./nativeClients";
 import type { IO as CitationDialogIO } from "../../dialogs/citationDialog";
 
 import type { IO as BibliographyDialogIO } from "../../dialogs/bibliographyDialog";
@@ -27,8 +39,6 @@ import type {
   StyleRequestData,
   StyleResponseData,
 } from "../../../typings/server";
-
-import { getPref, setPref } from "../../utils/prefs";
 
 import { getStyle } from "../styles";
 
@@ -144,19 +154,6 @@ const ZOTERO_ALLOWED_REQUEST_HEADER = "zotero-allowed-request";
 const BANYAN_CLIENT_HEADER = "x-banyan-client";
 const WPS_NATIVE_CLIENT = "Banyan for WPS";
 
-const NATIVE_CLIENTS = new Set([
-  "Banyan for Agent",
-
-  "Banyan for Word VBA",
-
-  WPS_NATIVE_CLIENT,
-]);
-
-const PAIRABLE_ORIGIN_PATTERN =
-  /^https?:\/\/(?:localhost|(?:\[[0-9a-f:.]+\])|[a-z0-9.-]+)(?::\d{1,5})?$/i;
-
-const TRUSTED_ORIGINS_PREF = "serverTrustedOrigins";
-
 const MAX_JSON_BODY_BYTES = 20 * 1024 * 1024;
 
 /**
@@ -179,16 +176,6 @@ const EPHEMERAL_REQUEST_STATE_MAX_ENTRIES = 1_000;
 
 const PUBLIC_ENDPOINTS = new Set<HttpPath>(["hello"]);
 
-type TrustedOriginEntry = {
-  origin: string;
-
-  clientName: string;
-
-  grantedAt: number;
-
-  lastSeenAt: number;
-};
-
 // Global progress bar instance for endpoints
 
 const progressBar = new ProgressBar();
@@ -209,7 +196,7 @@ const rateLimiter = new RateLimiter({
   maxBuckets: EPHEMERAL_REQUEST_STATE_MAX_ENTRIES,
 });
 
-const authPromptCooldownByOrigin = new Map<string, number>();
+const authPromptCooldowns = new Map<string, number>();
 
 function getHeader(
   headers: Record<string, string> | undefined,
@@ -219,87 +206,20 @@ function getHeader(
   return headers?.[name.toLowerCase()]?.trim() ?? "";
 }
 
-function getRequestOrigin(headers: Record<string, string>): string {
-  return getHeader(headers, "origin");
-}
-
-function isPairableOrigin(origin: string): boolean {
-  return PAIRABLE_ORIGIN_PATTERN.test(origin);
+function getRequestOrigin(headers: Record<string, string>): string | undefined {
+  // An empty or invalid Origin must not fall through to native permissions.
+  return headers.origin?.trim();
 }
 
 function getClientName(headers: Record<string, string>): string {
   const raw = getHeader(headers, BANYAN_CLIENT_HEADER);
 
+  // Use the exact header for native names. Sanitizing display text must
+  // never turn a different name into a recognized client.
+  if (getRequestOrigin(headers) === undefined) return raw;
   const cleaned = raw.replace(/[^\w .:@/-]/g, "").trim();
 
   return cleaned.slice(0, 80);
-}
-
-/**
- * WPS loads its offline add-in from a local file page and its CEF sends
- * `Origin: file://`. Treat the exact raw built-in WPS client name on that
- * local origin as a built-in local client; other clients, `null`, and browser
- * origins keep the normal native/pairing rules.
- */
-function isBuiltInWpsLocalOriginRequest(
-  headers: Record<string, string>,
-): boolean {
-  return (
-    getHeader(headers, BANYAN_CLIENT_HEADER) === WPS_NATIVE_CLIENT &&
-    getRequestOrigin(headers)?.toLowerCase() === "file://"
-  );
-}
-
-function loadTrustedOrigins(): TrustedOriginEntry[] {
-  return JSON.parse(getPref(TRUSTED_ORIGINS_PREF)) as TrustedOriginEntry[];
-}
-
-function saveTrustedOrigins(entries: TrustedOriginEntry[]): void {
-  setPref(TRUSTED_ORIGINS_PREF, JSON.stringify(entries));
-}
-
-function findTrustedOrigin(origin: string): TrustedOriginEntry | undefined {
-  return loadTrustedOrigins().find((entry) => entry.origin === origin);
-}
-
-function touchTrustedOrigin(origin: string): void {
-  const entries = loadTrustedOrigins();
-
-  const entry = entries.find((item) => item.origin === origin);
-
-  if (!entry) {
-    return;
-  }
-
-  const now = Date.now();
-
-  if (now - entry.lastSeenAt < 60_000) {
-    return;
-  }
-
-  entry.lastSeenAt = now;
-
-  saveTrustedOrigins(entries);
-}
-
-function addTrustedOrigin(origin: string, clientName: string): void {
-  const now = Date.now();
-
-  const entries = loadTrustedOrigins().filter(
-    (entry) => entry.origin !== origin,
-  );
-
-  entries.push({
-    origin,
-
-    clientName,
-
-    grantedAt: now,
-
-    lastSeenAt: now,
-  });
-
-  saveTrustedOrigins(entries);
 }
 
 function checkRateLimit(key: string): boolean {
@@ -317,16 +237,16 @@ function getRateLimitKey(
 
   const origin = getRequestOrigin(headers);
 
-  if (origin) {
+  if (origin !== undefined) {
     return `origin:${origin}:${path}`;
   }
 
-  // Only a known native client gets its own bucket. An arbitrary
+  // Only a built-in native client gets its own bucket. An arbitrary
   // `X-Banyan-Client` value must not mint unbounded keys; the rate limiter caps
   // the bucket count anyway, but keep the namespace small on purpose.
   const client = getClientName(headers);
 
-  return NATIVE_CLIENTS.has(client)
+  return builtInClients.includes(client)
     ? `client:${client}:${path}`
     : `client:anonymous:${path}`;
 }
@@ -354,11 +274,10 @@ function resolveRequestJsonBodyLimit(request: {
     return MAX_JSON_BODY_BYTES;
   }
 
-  const origin = request.origin || getRequestOrigin(headers);
+  const origin = getRequestOrigin(headers) ?? request.origin;
 
-  if (!origin) {
-    const client = getClientName(headers);
-    return NATIVE_CLIENTS.has(client)
+  if (origin === undefined) {
+    return isTrustedNativeClient(getClientName(headers))
       ? MAX_JSON_BODY_BYTES
       : UNTRUSTED_MAX_JSON_BODY_BYTES;
   }
@@ -372,62 +291,72 @@ function resolveRequestJsonBodyLimit(request: {
     : UNTRUSTED_MAX_JSON_BODY_BYTES;
 }
 
+/**
+ * WPS loads its offline add-in from a local file page and its CEF sends
+ * `Origin: file://`. Treat the exact raw built-in WPS client name on that
+ * local origin as a built-in local client; other clients, `null`, and browser
+ * origins keep the normal native/pairing rules.
+ */
+function isBuiltInWpsLocalOriginRequest(
+  headers: Record<string, string>,
+): boolean {
+  return (
+    getHeader(headers, BANYAN_CLIENT_HEADER) === WPS_NATIVE_CLIENT &&
+    getRequestOrigin(headers)?.toLowerCase() === "file://"
+  );
+}
+
 function pruneAuthPromptCooldowns(now: number): void {
-  if (authPromptCooldownByOrigin.size < EPHEMERAL_REQUEST_STATE_MAX_ENTRIES) {
+  if (authPromptCooldowns.size < EPHEMERAL_REQUEST_STATE_MAX_ENTRIES) {
     return;
   }
 
-  for (const [origin, lastPromptAt] of authPromptCooldownByOrigin) {
+  for (const [key, lastPromptAt] of authPromptCooldowns) {
     if (now - lastPromptAt >= AUTH_PROMPT_COOLDOWN_MS) {
-      authPromptCooldownByOrigin.delete(origin);
+      authPromptCooldowns.delete(key);
     }
   }
 }
 
-function confirmUnknownOriginAccess(
-  origin: string,
-
-  clientName: string,
+function confirmConnection(
+  key: string,
+  message: () => string,
+  grant: () => void,
 ): boolean {
   const now = Date.now();
 
   pruneAuthPromptCooldowns(now);
 
-  const lastPromptAt = authPromptCooldownByOrigin.get(origin) || 0;
+  const lastPromptAt = authPromptCooldowns.get(key) || 0;
 
-  if (now - lastPromptAt < AUTH_PROMPT_COOLDOWN_MS) {
+  if (
+    now - lastPromptAt < AUTH_PROMPT_COOLDOWN_MS ||
+    authPromptCooldowns.size >= EPHEMERAL_REQUEST_STATE_MAX_ENTRIES
+  ) {
     return false;
   }
 
-  const message = [
-    t("server-origin-auth-intro", { args: { clientName } }),
-
-    "",
-
-    t("server-origin-auth-origin", { args: { origin } }),
-
-    "",
-
-    t("server-origin-auth-prompt"),
-  ].join("\n");
-
+  // A modal prompt can re-enter the HTTP handler.
+  authPromptCooldowns.set(key, Infinity);
   try {
     const allowed = Services.prompt.confirm(
       Zotero.getMainWindow() as unknown as mozIDOMWindowProxy,
 
       addon.data.config.addonName,
 
-      message,
+      message(),
     );
 
     if (allowed) {
-      addTrustedOrigin(origin, clientName);
+      grant();
+      authPromptCooldowns.delete(key);
     } else {
-      authPromptCooldownByOrigin.set(origin, now);
+      authPromptCooldowns.set(key, Date.now());
     }
 
     return allowed;
   } catch (error) {
+    authPromptCooldowns.set(key, Date.now());
     log.warn("authorization prompt failed; denying the request", error);
 
     return false;
@@ -481,8 +410,16 @@ function authorizeJsonEndpointRequest<P extends HttpPath>(
 
   const origin = getRequestOrigin(headers);
 
-  if (!origin) {
-    if (NATIVE_CLIENTS.has(clientName)) {
+  if (origin === undefined) {
+    if (isTrustedNativeClient(clientName)) return null;
+    if (
+      isThirdPartyClient(clientName) &&
+      confirmConnection(
+        `client:${clientName}`,
+        () => t("server-native-auth-prompt", { args: { clientName } }),
+        () => setNativeClientAccess(clientName, true),
+      )
+    ) {
       return null;
     }
 
@@ -505,7 +442,17 @@ function authorizeJsonEndpointRequest<P extends HttpPath>(
     return null;
   }
 
-  if (confirmUnknownOriginAccess(origin, clientName)) {
+  const message = () =>
+    [
+      t("server-origin-auth-intro", { args: { clientName } }),
+      t("server-origin-auth-origin", { args: { origin } }),
+      t("server-origin-auth-prompt"),
+    ].join("\n\n");
+  if (
+    confirmConnection(`origin:${origin}`, message, () =>
+      addTrustedOrigin(origin, clientName),
+    )
+  ) {
     return null;
   }
 
@@ -1511,7 +1458,7 @@ export function shutdownServer(): void {
   // Keyed by client-controlled headers, so drop them with the module scope
   // instead of keeping a disabled plugin's buckets alive.
   rateLimiter.clear();
-  authPromptCooldownByOrigin.clear();
+  authPromptCooldowns.clear();
 }
 
 /**

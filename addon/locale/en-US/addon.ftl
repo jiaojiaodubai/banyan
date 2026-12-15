@@ -45,4 +45,9 @@ inaccessible-items-desc-invalid-uri = The item URI format is invalid
 
 server-origin-auth-intro = { $clientName } is requesting access to Banyan's local endpoints.
 server-origin-auth-origin = Origin: { $origin }
-server-origin-auth-prompt = Allow this origin to send Banyan integration requests?
+server-origin-auth-prompt = Allow this website to use Banyan’s local API? It can request citations and item data and open dialogs. Adding document items to your library still requires confirmation in Zotero. Banyan remembers this website. You can revoke access under External connections in settings.
+server-native-auth-prompt = Allow the local app identifying itself as “{ $clientName }” to use Banyan’s local API?
+
+  It can request citations and item data and open dialogs. Adding document items to your library still requires confirmation in Zotero.
+
+  Banyan cannot verify the app’s identity. This grants access to any local app using this name. Allow only if you just initiated the connection. You can revoke access under External connections in settings.

@@ -14,6 +14,7 @@ declare namespace _ZoteroTypes {
       "citationDialogInitialCollectionMode": string;
       "citationDialogCollectionTreeWidth": number;
       "serverTrustedOrigins": string;
+      "serverTrustedNativeClients": string;
       "itemMenuStyleId": string;
       "lastUsedStyleId": string;
       "extraValueColumnKey": string;

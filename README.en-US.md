@@ -82,9 +82,8 @@ official WPS add-in is named `Banyan` and uses the `Banyan_<version>` directory.
 Third-party front ends should use their own Word template filename or a
 distinct WPS `<Name>` in `manifest.xml` with matching registration and
 directory names. Send your own [`X-Banyan-Client`](docs/integrations/LOCAL_API.md)
-identifier with requests. A custom identifier grants no access on its own.
-Protected endpoints accept requests without an `Origin` only from allowlisted
-native clients. Browser integrations need approval for their origin.
+identifier with requests. Zotero asks for permission the first time your
+integration accesses a protected endpoint.
 
 Front ends are **released in lockstep** with the plugin, so install or uninstall
 them from **Zotero settings → Banyan → Add-ins**:
@@ -104,6 +103,22 @@ them from **Zotero settings → Banyan → Add-ins**:
    reference list.
 3. Before submission use **Convert/Finalize** to replace Banyan fields with
    plain text (finalize backs up first).
+
+### External connections
+
+Review permissions in **Settings → Banyan → External connections**. Click the
+minus button to revoke access. Zotero will ask again on the next request.
+Requests already in progress will continue.
+
+- Websites get permission for a specific origin (scheme, host and port).
+- Local apps get permission by the name they provide. `Banyan for Word VBA`
+  and `Banyan for WPS` are always allowed and their minus buttons are disabled.
+  `Banyan for Agent` and other third-party apps need your approval on first use.
+
+Banyan cannot verify a local app’s identity. Apps using the same name share
+access. Only approve connections you initiated from websites or apps you trust
+with citation and item data. Adding document items to your library still
+requires selecting the items and clicking Apply in Zotero.
 
 ### Write & install styles
 

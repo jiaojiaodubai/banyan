@@ -45,4 +45,9 @@ inaccessible-items-desc-invalid-uri = 条目 URI 格式无效
 
 server-origin-auth-intro = { $clientName } 正在请求访问 Banyan 的本地端点。
 server-origin-auth-origin = 来源：{ $origin }
-server-origin-auth-prompt = 是否允许此来源发送 Banyan 集成请求？
+server-origin-auth-prompt = 允许此网站使用 Banyan 的本地接口吗？它可以请求引文和条目数据、打开对话框。将文档条目加入文库仍需你在 Zotero 中确认。Banyan 会记住此网站，你可以在设置的“外部连接”中撤销许可。
+server-native-auth-prompt = 允许自称“{ $clientName }”的本地程序使用 Banyan 的本地接口吗？
+
+  程序可以请求引文和条目数据、打开对话框。将文档条目加入文库仍需你在 Zotero 中确认。
+
+  Banyan 无法核实程序身份。授权后，所有使用此名称的本地程序都可访问。仅在你刚刚发起连接时允许。你可以在设置的“外部连接”中撤销许可。

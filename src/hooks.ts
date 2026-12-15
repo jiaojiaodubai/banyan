@@ -1,7 +1,11 @@
 import { dialogExample } from "./modules/debug";
 // Side-effect import: installs the main-window executable style index hooks.
 import "./modules/styleIndex";
-import { registerPrefs, onPrefsWindowLoad } from "./modules/preferences";
+import {
+  registerPrefs,
+  onPrefsWindowLoad,
+  releasePreferences,
+} from "./modules/preferences";
 import { createZToolkit } from "./utils/ztoolkit";
 import {
   generateStyle,
@@ -189,6 +193,7 @@ function onShutdown(): void {
   // anything else; otherwise a reload stacks another pair and duplicates the
   // column picker entry.
   releaseMainWindowListeners();
+  releasePreferences();
   // The multilingual item-pane section is intentionally not unregistered here.
   // `registerSection` binds it to our `pluginID`, so Zotero removes it
   // automatically when the plugin is disabled/removed. The citation column has

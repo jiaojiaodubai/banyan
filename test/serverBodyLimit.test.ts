@@ -1,5 +1,6 @@
 import { assert } from "chai";
 import { getPref, setPref } from "../src/utils/prefs";
+import { revokeTrustedOrigin } from "../src/modules/server/trustedOrigins";
 
 type BodyDataFn = (this: unknown) => void;
 
@@ -126,6 +127,39 @@ describe("server request body limit", function () {
     assert.isDefined(harness.thrown);
   });
 
+  it("requires a separate grant for large Agent requests and restores the cap on removal", function () {
+    const previous = getPref("serverTrustedNativeClients");
+    const request = (headers: Record<string, string> = {}) =>
+      callBodyData({
+        pathname: "/banyan/refresh",
+        bodyLength: MIB,
+        headers: {
+          "zotero-allowed-request": "1",
+          "x-banyan-client": "Banyan for Agent",
+          ...headers,
+        },
+      });
+    try {
+      setPref("serverTrustedNativeClients", "[]");
+      assert.equal(request().responses[0].status, 413);
+      assert.equal(
+        request({ "x-banyan-client": "Banyan for WPS!" }).responses[0].status,
+        413,
+      );
+      setPref("serverTrustedNativeClients", '["Banyan for Agent"]');
+      assert.isEmpty(request().responses);
+      assert.equal(
+        request({ origin: "https://unpaired.example" }).responses[0].status,
+        413,
+      );
+      assert.equal(request({ origin: "" }).responses[0].status, 413);
+      setPref("serverTrustedNativeClients", "[]");
+      assert.equal(request().responses[0].status, 413);
+    } finally {
+      setPref("serverTrustedNativeClients", previous);
+    }
+  });
+
   it("keeps the 20 MB limit for a trusted origin", function () {
     setPref(
       "serverTrustedOrigins",
@@ -154,6 +188,17 @@ describe("server request body limit", function () {
         "a trusted origin may send a large body",
       );
       assert.isDefined(harness.thrown);
+      revokeTrustedOrigin("https://trusted.example");
+      const afterRevocation = callBodyData({
+        pathname: "/banyan/refresh",
+        bodyLength: MIB,
+        headers: {
+          origin: "https://trusted.example",
+          "zotero-allowed-request": "1",
+          "x-banyan-client": "Test client",
+        },
+      });
+      assert.equal(afterRevocation.responses[0].status, 413);
     } finally {
       setPref("serverTrustedOrigins", previousTrustedOrigins);
     }

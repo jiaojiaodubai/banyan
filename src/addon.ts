@@ -30,6 +30,7 @@ class Addon {
       columns: Array<ColumnOptions>;
       rows: Array<{ [dataKey: string]: string }>;
       tableHelper: VirtualizedTableHelper | null;
+      connections?: { refresh(): void; dispose(): void };
     };
     styles: {
       files: Map<string, StyleFile>;
