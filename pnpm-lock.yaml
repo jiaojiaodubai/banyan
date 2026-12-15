@@ -17,6 +17,9 @@ importers:
       '@banyan/style-contract':
         specifier: https://github.com/jiaojiaodubai/banyan-toolchain/releases/download/v0.1.0/banyan-style-contract-0.1.0.tgz?rev=af40fc2
         version: https://github.com/jiaojiaodubai/banyan-toolchain/releases/download/v0.1.0/banyan-style-contract-0.1.0.tgz?rev=af40fc2
+      acorn:
+        specifier: 8.19.2
+        version: 8.19.2
       zotero-plugin-toolkit:
         specifier: 6.0.0
         version: 6.0.0

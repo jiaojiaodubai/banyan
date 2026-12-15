@@ -87,6 +87,7 @@
   "dependencies": {
     "@banyan/core": "https://github.com/jiaojiaodubai/banyan-toolchain/releases/download/v0.1.0/banyan-core-0.1.0.tgz?rev=af40fc2",
     "@banyan/style-contract": "https://github.com/jiaojiaodubai/banyan-toolchain/releases/download/v0.1.0/banyan-style-contract-0.1.0.tgz?rev=af40fc2",
+    "acorn": "8.19.2",
     "zotero-plugin-toolkit": "6.0.0"
   },
   "devDependencies": {

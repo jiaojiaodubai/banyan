@@ -83,6 +83,11 @@ Gecko 隔离环境：
 - `logStyleMessage` 将 trace/info 写入调试输出；warn/error 同时写入调试输出和错误控制台。
   每条样式消息带有 `[style=<INFO.id> / <INFO.title>]` 前缀，便于定位批量加载问题。
 - 仅 `generate-output`（`sourcePath === "generate()"`）会显示一次用户错误对话框。
+- 样式迁移提醒由插件在索引加载结束时汇总。导入时加载失败的旧脚本在导入处提示。
+  `src/modules/styleMigration.ts` 只检查声明，不改写脚本或向核心提供别名。同一会话中，
+  索引重建会跳过已提示且旧声明未变的文件。沙箱执行和文档刷新不弹迁移提示。
+  识别和路由见 `tests-node/styleMigration.test.ts`、`tests-node/styleWiring.test.ts`，
+  原生弹窗和核心行为见 `test/styleMigration.test.ts`。
 - `refresh` 的样式错误返回 HTTP 400 和 `invalid_params`；其他未处理错误返回 HTTP 500 和
   `internal_error`。
 - 每个样式实例串行运行 `generate()`；refresh 另外使用 document/style 锁。

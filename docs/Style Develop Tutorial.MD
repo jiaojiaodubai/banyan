@@ -86,6 +86,27 @@ function generate() {
 
 后三项不是写一个样式所必需的，放在第 5 节讲。
 
+### 从旧版样式迁移
+
+从 0.5.0 或更早版本升级时，把 `UI.citation` 和 `UI.cite` 中的控件分别改写为顶层的
+`CITATION_PARAMS` 和 `CITE_PARAMS`。改写后删去旧的 `UI` 声明。
+如果旧脚本把声明放在 `style` 对象中，请把 `INFO`、`generate` 和其他声明移到脚本顶层。
+
+例如，旧版 `UI.citation` 中的复选框
+`{ id: "showDOI", type: "checkbox", label: "显示 DOI", value: false }`
+现在写成下面的形式。
+
+```javascript
+const CITATION_PARAMS = [
+  { id: "showDOI", kind: "state", label: "显示 DOI", defaultValue: false },
+];
+```
+
+下拉选项也使用 `kind: "state"`，选项表由 `options` 改为 `states`。文本输入使用
+`kind: "value"`。请按[第 3 节](#3-输入数据)检查默认值、适用条件和校验逻辑。
+整篇文档共用的选项放在 `STYLE_OPTIONS` 中，见[第 5 节](#5-按需扩展全局选项填充预设字段字段检查)。
+保存后在样式编辑器里预览，并打开引注窗口检查参数是否齐全。
+
 ### INFO 对象
 
 `INFO` 描述样式的名称、作者、类型等信息。下面是最常见的写法：

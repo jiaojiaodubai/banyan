@@ -6,6 +6,20 @@ prefs-title = 榕树
 styles-import-picker-title = 导入样式
 styles-import-picker-filter-style = 样式文件 (*.js)
 styles-import-picker-filter-any = 所有文件
+styles-migration-title = 更新 Banyan 样式脚本
+styles-migration-message =
+    Banyan 已不再读取以下样式脚本中的旧声明。部分功能可能失效，样式也可能无法加载。
+
+    { $files }
+
+    请在脚本顶层使用新声明，并按《Banyan 样式开发入门》第 2、3、5 节更新字段和类型。
+
+    { $changes }
+
+    如果样式来自他人，请向作者获取新版。
+styles-migration-more = 另有 { $count } 个文件，详见错误控制台
+styles-migration-open = 打开样式开发教程
+styles-migration-later = 稍后处理
 styles-import-overwrite-confirm = 文件“{ $filename }”已存在，是否覆盖？
 styles-overwrite-title = 覆盖样式
 styles-id-overwrite-confirm = 样式“{ $aTitle }”的ID与已存在的样式“{ $bTitle }”冲突，是否覆盖？

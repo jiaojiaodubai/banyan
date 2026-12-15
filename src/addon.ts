@@ -34,6 +34,8 @@ class Addon {
     };
     styles: {
       files: Map<string, StyleFile>;
+      /** Migration hints already shown for files in the current directory scan. */
+      migrationNotices: Map<string, string[]>;
       /**
        * Incremented whenever the style index changes. Each window bundle keeps
        * its own executable instances and drops entries cached under an older
@@ -67,6 +69,7 @@ class Addon {
       locale: createLocale(),
       styles: {
         files: new Map(),
+        migrationNotices: new Map(),
         epoch: 0,
       },
     };

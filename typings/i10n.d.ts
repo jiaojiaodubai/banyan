@@ -439,4 +439,9 @@ export type FluentMessageId =
   | 'styles-import-picker-filter-any'
   | 'styles-import-picker-filter-style'
   | 'styles-import-picker-title'
+  | 'styles-migration-later'
+  | 'styles-migration-message'
+  | 'styles-migration-more'
+  | 'styles-migration-open'
+  | 'styles-migration-title'
   | 'styles-overwrite-title';

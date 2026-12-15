@@ -13,6 +13,7 @@ import { useL10n } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { createStyle } from "./sandbox";
 import { toStyleOptionParamInfos } from "./styleList";
+import { getStyleMigrationHints, promptStyleMigration } from "./styleMigration";
 import presetsManifest from "../../addon/content/styleEditor/presets/presets-manifest.json";
 import { createLogger } from "../utils/logger";
 import {
@@ -427,6 +428,8 @@ export async function loadStyles(reset?: boolean): Promise<void> {
   // executable reference dropped immediately, so at most one sandbox instance
   // is alive at a time no matter how many styles the directory holds.
   const records = new Map<string, LoadedStyleFile>();
+  const migrations = new Map<string, string[]>();
+  const previousNotices = addon.data.styles.migrationNotices;
   const duplicates: Array<{
     keeper: StyleFileRecord;
     discarded: StyleFileRecord;
@@ -437,11 +440,17 @@ export async function loadStyles(reset?: boolean): Promise<void> {
       const path = paths[index];
       let candidate: LoadedStyleFile;
       if (step.indexed) {
+        const hints = previousNotices.get(step.filename);
+        if (hints) migrations.set(step.filename, hints);
         candidate = { ...step.indexed };
       } else {
         let style: Style;
         try {
-          style = await createStyle(await readStyleFile(path));
+          const code = await readStyleFile(path);
+          // Old declarations can be silently ignored or fail during evaluation.
+          const hints = await getStyleMigrationHints(code);
+          if (hints.length) migrations.set(step.filename, hints);
+          style = await createStyle(code);
         } catch (e) {
           log.error(`Failed to load style: ${path}`, e);
           continue;
@@ -488,10 +497,24 @@ export async function loadStyles(reset?: boolean): Promise<void> {
   for (const { discarded } of duplicates) {
     try {
       await IOUtils.remove(discarded.path);
+      migrations.delete(discarded.filename);
     } catch (e) {
       log.error(`Failed to remove duplicate style file: ${discarded.path}`, e);
     }
   }
+
+  // Editor saves rebuild the entire index. Only report new or changed
+  // declarations, and forget files that were migrated or removed.
+  addon.data.styles.migrationNotices = migrations;
+  const pending = new Map<string, string[]>();
+  for (const [filename, hints] of migrations) {
+    if (previousNotices.get(filename)?.join("\n") === hints.join("\n")) {
+      continue;
+    }
+    log.warn(`Legacy style declarations in ${filename}: ${hints.join(", ")}`);
+    pending.set(filename, hints);
+  }
+  promptStyleMigration(pending);
 }
 
 /** Index a parsed candidate's style once and release the executable reference. */
@@ -577,11 +600,21 @@ export async function promptImportStyle(): Promise<boolean> {
     }
     const srcPath = String(picked);
     const code = await readStyleFile(srcPath);
-    const style = await createStyle(code);
-    const styleId = style.INFO?.id;
-    if (!styleId) {
-      throw new Error(`Style file ${srcPath} missing INFO.id`);
+    let style: Style;
+    try {
+      style = await createStyle(code);
+      if (!style.INFO?.id) {
+        throw new Error(`Style file ${srcPath} missing INFO.id`);
+      }
+    } catch (e) {
+      // Successful imports are covered by the caller's index reload.
+      const hints = await getStyleMigrationHints(code);
+      if (hints.length) {
+        promptStyleMigration(new Map([[PathUtils.filename(srcPath), hints]]));
+      }
+      throw e;
     }
+    const styleId = style.INFO.id;
 
     // Overwrite by id. A file that already declares the id is overwritten after
     // a prompt even when it is not in the index; silently writing an alias next
@@ -676,6 +709,7 @@ export async function deleteStylesById(ids: string[]): Promise<boolean> {
       }
     }
     addon.data.styles.files.delete(id);
+    addon.data.styles.migrationNotices.delete(entry!.filename);
     styleIndexHooks?.remove(id);
     styleInstances.delete(id);
     removed = true;

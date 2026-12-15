@@ -6,6 +6,20 @@ prefs-title = Banyan
 styles-import-picker-title = Import Style
 styles-import-picker-filter-style = Style (*.js)
 styles-import-picker-filter-any = Any File
+styles-migration-title = Update Banyan Style Scripts
+styles-migration-message =
+    Banyan no longer reads the old declarations in these scripts. Some features may be missing, or the styles may fail to load.
+
+    { $files }
+
+    Use the new declarations at the top level of each script. Update the fields and types as shown in sections 2, 3 and 5 of the Banyan style tutorial.
+
+    { $changes }
+
+    If someone else wrote the style, ask the author for an updated version.
+styles-migration-more = See the Error Console for { $count } more.
+styles-migration-open = Open Style Tutorial
+styles-migration-later = Later
 styles-import-overwrite-confirm = File { $filename } exists. Overwrite?
 styles-overwrite-title = Overwrite Style
 styles-delete-title = Delete Style
