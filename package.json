@@ -67,9 +67,9 @@
     "dotenv": "^18.0.10",
     "eslint": "^9.39.5",
     "mocha": "^11.8.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "std-env": "^4.3.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "zotero-plugin-scaffold": "^0.9.4",
     "zotero-types": "4.1.3"
