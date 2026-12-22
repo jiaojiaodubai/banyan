@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "gateVersion": 1,
+  "mode": "full",
+  "gates": {
+    "word": "live",
+    "wps": "live"
+  },
+  "verifiedAt": "2026-12-22T12:18:04.810Z",
+  "submodules": {
+    "integrations/Banyan-for-WPS": {
+      "path": "integrations/Banyan-for-WPS",
+      "head": "2453041200ef548521585b456011c7c947355b0b",
+      "gitlink": "2453041200ef548521585b456011c7c947355b0b"
+    },
+    "integrations/Banyan-for-Word-VBA": {
+      "path": "integrations/Banyan-for-Word-VBA",
+      "head": "617ede2227953bfcf92f6e4480323e6deb434262",
+      "gitlink": "617ede2227953bfcf92f6e4480323e6deb434262"
+    }
+  },
+  "artifacts": {
+    "word": {
+      "path": "addon/content/integration/Word/Banyan.dotm",
+      "sha256": "638a67b36c0a8e926e8f1578808160bbe78a0764e8b18070d6fb16e2c64ba8cb",
+      "size": 469454
+    },
+    "wps": {
+      "path": "addon/content/integration/WPS/Banyan_1.2.1",
+      "files": 33,
+      "bytes": 176511,
+      "sha256": "40b9172767dabfce0eadba88be8f1187ee7a222358fb37df4de5041ffc7f5cba"
+    }
+  },
+  "lockfiles": {
+    "pnpm-lock.yaml": {
+      "sha256": "9e4efa5465c6ed54a48ee1da3bb381193013876c39776a0fd74ed9c8c78d792f"
+    },
+    "integrations/Banyan-for-WPS/package-lock.json": {
+      "sha256": "8d6ee2197bf8b76088587cd4a6cfe31eed7b9c9a772e54dce1ed51b82def7baf"
+    }
+  }
+}

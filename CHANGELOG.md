@@ -5,6 +5,51 @@ Maintained by `pnpm changelog` (changelogen). Before a release, edit the
 top section as needed; `pnpm release` will then cut the version.
 -->
 
+## v0.6.0-beta.4 (2026-12-22)
+
+[compare changes](https://github.com/jiaojiaodubai/banyan/compare/v0.6.0-beta.3...v0.6.0-beta.4)
+
+### 🚀 Features
+
+- **preferences:** Manage external connections (websites and local clients) in one table, with direct revocation and last-seen status.
+- **editor:** Make external ESLint checks opt-in ([42d8994](https://github.com/jiaojiaodubai/banyan/commit/42d8994))
+- **preferences:** Let users revoke a website's local API access ([64d9d4c](https://github.com/jiaojiaodubai/banyan/commit/64d9d4c))
+- **styles:** Guide users migrating released style declarations ([e885b44](https://github.com/jiaojiaodubai/banyan/commit/e885b44))
+
+### 🩹 Fixes
+
+- **server:** Retire the macOS HTTPS proxy ([5f31143](https://github.com/jiaojiaodubai/banyan/commit/5f31143))
+- **document-items:** Require confirmation before library writes ([af5bf09](https://github.com/jiaojiaodubai/banyan/commit/af5bf09))
+- **integrations:** Refresh official add-ins by installed identity ([bea1a53](https://github.com/jiaojiaodubai/banyan/commit/bea1a53))
+
+### 📖 Documentation
+
+- **agents:** Tie project rules to checks and review evidence ([5e7a4a3](https://github.com/jiaojiaodubai/banyan/commit/5e7a4a3))
+- **agents:** Route maintenance tasks through focused guides ([7c50805](https://github.com/jiaojiaodubai/banyan/commit/7c50805))
+- **agents:** Require a local decision record for new features ([98c634c](https://github.com/jiaojiaodubai/banyan/commit/98c634c))
+
+### 📦 Build
+
+- Check generated files before the build can repair them ([41473bd](https://github.com/jiaojiaodubai/banyan/commit/41473bd))
+- **release:** Bind publication to tested front-end assets ([9e536cd](https://github.com/jiaojiaodubai/banyan/commit/9e536cd))
+- **git:** Check staged trees and track WIP across worktrees ([e29cabf](https://github.com/jiaojiaodubai/banyan/commit/e29cabf))
+- **lint:** Require actionable TODOs with deferral reasons ([4dfe021](https://github.com/jiaojiaodubai/banyan/commit/4dfe021))
+
+### ✅ Tests
+
+- **ui:** Compare dialog properties with a native Zotero root ([7e9e29f](https://github.com/jiaojiaodubai/banyan/commit/7e9e29f))
+- **privacy:** Keep machine paths out of tracked source files ([ad97ad9](https://github.com/jiaojiaodubai/banyan/commit/ad97ad9))
+- **release:** Check release materials against Git objects ([e45b23a](https://github.com/jiaojiaodubai/banyan/commit/e45b23a))
+- **history:** Verify each revision with its pinned integrations ([3a1f459](https://github.com/jiaojiaodubai/banyan/commit/3a1f459))
+
+### 🤖 CI
+
+- Check commit messages and history across the incoming range ([94d7c25](https://github.com/jiaojiaodubai/banyan/commit/94d7c25))
+
+### ❤️ Contributors
+
+- Jiaojiaodubai ([@jiaojiaodubai](https://github.com/jiaojiaodubai))
+
 ## v0.6.0-beta.3 (2026-12-12)
 
 [compare changes](https://github.com/jiaojiaodubai/banyan/compare/v0.6.0-beta.2...v0.6.0-beta.3)
